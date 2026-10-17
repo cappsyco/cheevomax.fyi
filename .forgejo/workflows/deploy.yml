@@ -1,0 +1,73 @@
+name: Deploy web
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: Main
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.9 --activate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web app
+        run: pnpm --filter @cheevomax/web build
+
+      - name: Upload web app over FTP
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_PORT: ${{ secrets.FTP_PORT }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_REMOTE_PATH: ${{ secrets.FTP_REMOTE_PATH }}
+        run: |
+          set -eu
+
+          : "${FTP_HOST:?Set the FTP_HOST repository secret}"
+          : "${FTP_USERNAME:?Set the FTP_USERNAME repository secret}"
+          : "${FTP_PASSWORD:?Set the FTP_PASSWORD repository secret}"
+          : "${FTP_REMOTE_PATH:?Set the FTP_REMOTE_PATH repository secret}"
+          FTP_PORT="${FTP_PORT:-21}"
+
+          if ! printf '%s' "$FTP_PORT" | grep -Eq '^[0-9]+$' ||
+             [ "$FTP_PORT" -lt 1 ] || [ "$FTP_PORT" -gt 65535 ]; then
+            echo "FTP_PORT must be an integer from 1 to 65535" >&2
+            exit 1
+          fi
+          if ! printf '%s' "$FTP_REMOTE_PATH" | grep -Eq '^[A-Za-z0-9_./-]+$' ||
+             [ "$FTP_REMOTE_PATH" = "/" ] ||
+             printf '%s' "$FTP_REMOTE_PATH" | grep -Eq '(^|/)\.\.(/|$)'; then
+            echo "FTP_REMOTE_PATH must be a non-root path without spaces or '..' segments" >&2
+            exit 1
+          fi
+
+          find apps/web/dist -type f -print0 |
+            while IFS= read -r -d '' file; do
+              relative_path="${file#apps/web/dist/}"
+              curl --fail --silent --show-error \
+                --ftp-create-dirs \
+                --user "$FTP_USERNAME:$FTP_PASSWORD" \
+                --upload-file "$file" \
+                "ftp://$FTP_HOST:$FTP_PORT$FTP_REMOTE_PATH/$relative_path"
+            done

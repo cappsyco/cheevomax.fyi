@@ -1,0 +1,32 @@
+{
+  "name": "cheevomax",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "scripts": {
+    "seed": "pnpm --filter @cheevomax/collector seed",
+    "tick": "pnpm --filter @cheevomax/collector tick",
+    "stats": "pnpm --filter @cheevomax/collector stats",
+    "rescore": "pnpm --filter @cheevomax/collector rescore",
+    "owners": "pnpm --filter @cheevomax/collector owners",
+    "schema": "pnpm --filter @cheevomax/collector schema",
+    "community": "pnpm --filter @cheevomax/collector community",
+    "store": "pnpm --filter @cheevomax/collector store",
+    "prune-games": "pnpm --filter @cheevomax/collector prune-games",
+    "backfill": "pnpm --filter @cheevomax/collector backfill",
+    "crawl-all": "pnpm --filter @cheevomax/collector crawl-all",
+    "dev:collector": "pnpm --filter @cheevomax/collector dev",
+    "dev:api": "pnpm --filter @cheevomax/api dev",
+    "dev:web": "pnpm --filter @cheevomax/web dev",
+    "start:api": "pnpm --filter @cheevomax/api start",
+    "db:generate": "pnpm --filter @cheevomax/shared db:generate",
+    "test": "pnpm --filter @cheevomax/collector test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

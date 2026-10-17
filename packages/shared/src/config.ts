@@ -1,0 +1,32 @@
+import { isAbsolute, resolve } from 'node:path';
+import { config as loadEnv } from 'dotenv';
+import { z } from 'zod';
+import { repoRoot } from './utils/repo-root';
+
+loadEnv({ path: resolve(repoRoot(), '.env'), quiet: true });
+
+const EnvSchema = z.object({
+  STEAM_API_KEY: z.string().min(1).optional(),
+  DB_PATH: z
+    .string()
+    .default('./data/cheevomax.db')
+    .transform((p) => (isAbsolute(p) ? p : resolve(repoRoot(), p))),
+  TICK_BUDGET: z.coerce.number().int().positive().default(100),
+  REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+  LOCK_STALE_MS: z.coerce.number().int().positive().default(30 * 60 * 1000),
+  STEAM_API_BASE: z.url().default('https://api.steampowered.com'),
+  STEAM_COMMUNITY_BASE: z.url().default('https://steamcommunity.com'),
+  STEAM_STORE_API_BASE: z.url().default('https://store.steampowered.com/api'),
+
+  // Web API (apps/api)
+  PORT: z.coerce.number().int().positive().default(3000),
+  WEB_ORIGIN: z.url().default('http://localhost:5173'),
+  PUBLIC_API_URL: z.url().default('http://localhost:3000'),
+  SESSION_SECRET: z.string().min(16).optional(),
+  SESSION_TTL_MS: z.coerce.number().int().positive().default(30 * 24 * 60 * 60 * 1000),
+  LIBRARY_SYNC_LIMIT: z.coerce.number().int().positive().default(100),
+});
+
+export type Config = z.infer<typeof EnvSchema>;
+
+export const config: Config = EnvSchema.parse(process.env);

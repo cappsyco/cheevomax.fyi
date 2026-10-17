@@ -1,0 +1,25 @@
+@import 'tailwindcss';
+
+/* Anything clickable — links (including their contents), buttons and their
+ * contents, and click-activated form controls — shows the pointer cursor.
+ * Text inputs keep the default caret. */
+a,
+a *,
+button,
+button *,
+[role='button'],
+[role='link'],
+summary,
+label,
+select,
+input[type='checkbox'],
+input[type='radio'] {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+a[aria-disabled='true'] {
+  cursor: not-allowed;
+}

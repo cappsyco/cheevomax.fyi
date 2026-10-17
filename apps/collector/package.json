@@ -1,0 +1,32 @@
+{
+  "name": "@cheevomax/collector",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "seed": "tsx src/seed.ts",
+    "tick": "tsx src/index.ts",
+    "stats": "tsx src/stats.ts",
+    "spike": "tsx src/spike.ts",
+    "rescore": "tsx src/rescore.ts",
+    "owners": "tsx src/owners.ts",
+    "schema": "tsx src/schema.ts",
+    "community": "tsx src/community.ts",
+    "store": "tsx src/store.ts",
+    "prune-games": "tsx src/prune.ts",
+    "backfill": "tsx src/backfill.ts",
+    "crawl-all": "tsx src/crawl-all.ts",
+    "dev": "tsx watch src/index.ts",
+    "test": "tsx --test src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cheevomax/shared": "workspace:^",
+    "drizzle-orm": "^0.45.4",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^7.0.2"
+  }
+}
