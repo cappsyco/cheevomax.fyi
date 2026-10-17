@@ -65,8 +65,12 @@ jobs:
           find apps/web/dist -type f -print0 |
             while IFS= read -r -d '' file; do
               relative_path="${file#apps/web/dist/}"
+              echo "Uploading $relative_path"
               curl --fail --silent --show-error \
                 --ftp-create-dirs \
+                --ftp-skip-pasv-ip \
+                --connect-timeout 20 \
+                --max-time 120 \
                 --user "$FTP_USERNAME:$FTP_PASSWORD" \
                 --upload-file "$file" \
                 "ftp://$FTP_HOST:$FTP_PORT$FTP_REMOTE_PATH/$relative_path"

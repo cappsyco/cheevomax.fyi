@@ -85,6 +85,12 @@ deploys only the static frontend; it does not deploy or restart the Fastify API.
 The production web host must route `/api`, `/auth`, and `/health` to the API,
 which is not currently configured by this project.
 
+FTP uploads use passive mode. If the runner can connect to the FTP control port
+but uploads time out, check that the server advertises its public address for
+passive FTP and that its configured passive data-port range is open to the
+runner. The workflow tells curl to ignore a private or incorrect address
+advertised in the server's PASV response.
+
 ## Collector
 
 `apps/collector` snapshots global achievement percentages (signal S2). It is designed to run from cron on shared hosting: each invocation acquires a lock, crawls due games within a budget, reschedules them by volatility, and exits. See `docs/data_sources_and_signals.md` Section 6 for the build order.
