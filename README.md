@@ -103,23 +103,23 @@ updating `tmp/restart.txt`.
    run:
 
    ```sh
-   corepack enable
-   corepack prepare pnpm@9.15.9 --activate
-   pnpm install --prod --frozen-lockfile
+   npm_config_build_from_source=true npx --yes pnpm@9.15.9 install --prod --frozen-lockfile
    ```
 
    This installs native dependencies on the hosting server. Do not upload local
-   `node_modules` from the runner. If cPanel cannot run Corepack/pnpm, use a
-   Node environment with pnpm available or contact Krystal support before
-   substituting npm; this repository uses pnpm workspace dependencies.
+   `node_modules` from the runner. The source-build flag ensures SQLite is
+   compiled against the server's system libraries rather than using an
+   incompatible prebuilt binary. `npx` runs the pinned pnpm version without
+   Corepack, which may not be available in cPanel's Node environment.
 4. Restart the Node.js application in cPanel. Confirm
    `https://cheevomax.fyi/health` returns `{"ok":true}` and the homepage shows
    the Cheevomax login screen when logged out.
 
 After the first setup, workflow deployments upload code/build files and trigger
 Passenger to restart. If a future change modifies package manifests or
-`pnpm-lock.yaml`, run `pnpm install --prod --frozen-lockfile` again in the
-application root before or after that deployment.
+`pnpm-lock.yaml`, run
+`npm_config_build_from_source=true npx --yes pnpm@9.15.9 install --prod --frozen-lockfile`
+again in the application root before or after that deployment.
 
 ## Collector
 

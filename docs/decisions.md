@@ -47,8 +47,8 @@ Unowned-game recommender, HowLongToBeat integration (no official API + ToS risk)
 Webapp ships early (Week 1: OAuth + own library + read-only dashboard) rather than after the collector matures. Collector still starts Day 1 so S2/S4 history accumulates while the UI is built.
 
 ## D10 — Runtime & dev environment
-- **Node 22 LTS** (`>=22.14`) is the target for both dev and production (Krystal confirmed supports 22.23.3). Node 20 is EoL (March 2026) and cannot load `better-sqlite3` v13: v13 is built against **Node-API 10** (shipped in Node 22.14+), while Node 20.x only supports Node-API 9, which manifests as a segfault at module registration with no useful error. A fallback to `better-sqlite3@^12` would be needed only if a host *cannot* offer Node 22; Krystal can, so no pin is required.
-- `better-sqlite3@^13` — no downgrade pin required on Node 22.
+- **Node 22 LTS** (`>=22.14`) is the target for both dev and production (Krystal confirmed supports 22.23.3). Node 20 is EoL (March 2026) and cannot load `better-sqlite3` v13: v13 is built against **Node-API 10** (shipped in Node 22.14+), while Node 20.x only supports Node-API 9, which manifests as a segfault at module registration with no useful error.
+- Krystal's shared-hosting glibc is older than the glibc used by the `better-sqlite3@13` Linux prebuild. Use exact `better-sqlite3@12.4.1`, which supports Node 22, and set `npm_config_build_from_source=true` when installing on the host so node-gyp builds against its system libraries. Requires `make`, `g++`, and Python 3 (available on the reported host).
 - All development happens inside the **devcontainer** (`.devcontainer/`), a Node 22 image with `build-essential` for native modules. Do not treat the host machine as the dev environment.
 - Production: Krystal cPanel "Setup Node.js App" supports Node 22 (confirmed selectable as 22.23.3). Set the Node selector to **22**.
 
