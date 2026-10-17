@@ -57,10 +57,9 @@ jobs:
             echo "SFTP_PORT must be an integer from 1 to 65535" >&2
             exit 1
           fi
-          if ! printf '%s' "$SFTP_REMOTE_PATH" | grep -Eq '^[A-Za-z0-9_./-]+$' ||
-             [ "$SFTP_REMOTE_PATH" = "/" ] ||
+          if ! printf '%s' "$SFTP_REMOTE_PATH" | grep -Eq '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$' ||
              printf '%s' "$SFTP_REMOTE_PATH" | grep -Eq '(^|/)\.\.(/|$)'; then
-            echo "SFTP_REMOTE_PATH must be a non-root path without spaces or '..' segments" >&2
+            echo "SFTP_REMOTE_PATH must be a relative path without spaces or '..' segments" >&2
             exit 1
           fi
 
@@ -71,7 +70,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/sftp/deploy_key" "$RUNNER_TEMP/sftp/known_hosts"
 
           batch="$RUNNER_TEMP/sftp/batch"
-          printf -- '-mkdir %s\n' "$SFTP_REMOTE_PATH" > "$batch"
+          : > "$batch"
           find apps/web/dist -mindepth 1 -type d -print | sort |
             while IFS= read -r directory; do
               relative_path="${directory#apps/web/dist/}"

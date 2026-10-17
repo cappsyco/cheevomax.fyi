@@ -77,15 +77,18 @@ secrets in Forgejo before enabling deployments:
 - `SFTP_USERNAME` — SFTP account name
 - `SFTP_PRIVATE_KEY` — private key for that account, including its header/footer lines
 - `SFTP_KNOWN_HOSTS` — pinned SSH host-key line(s) for the server
-- `SFTP_REMOTE_PATH` — destination directory for the built site
+- `SFTP_REMOTE_PATH` — destination directory relative to the SFTP account's starting directory
 
 The SFTP account needs SSH-key authentication and write access to the destination
-directory. Pin the server host key in `SFTP_KNOWN_HOSTS`; the workflow rejects
-unknown or changed host keys. The destination directory itself must exist; the
-workflow creates subdirectories as needed. This deploys only the static
-frontend; it does not deploy or restart the Fastify API. The production web
-host must route `/api`, `/auth`, and `/health` to the API, which is not currently
-configured by this project.
+directory, which must already exist. SFTP paths are relative to the account's
+starting directory; do not use the server's filesystem path with a leading `/`.
+For example, a cPanel account may use `domains/cheevomax.fyi/public_html`, but
+confirm the actual path by checking the SFTP account's starting directory and
+listing its contents. Pin the server host key in `SFTP_KNOWN_HOSTS`; the workflow
+rejects unknown or changed host keys. The workflow creates subdirectories as
+needed. This deploys only the static frontend; it does not deploy or restart
+the Fastify API. The production web host must route `/api`, `/auth`, and
+`/health` to the API, which is not currently configured by this project.
 
 ## Collector
 
