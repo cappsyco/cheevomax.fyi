@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1792274859357,
+      "tag": "0000_gray_solo",
+      "breakpoints": true
+    }
+  ]
+}

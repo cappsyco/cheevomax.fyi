@@ -11,13 +11,12 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
-    "better-sqlite3": "12.4.1",
     "dotenv": "^18.0.8",
     "drizzle-orm": "^0.45.4",
+    "mysql2": "^3.14.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.10.2",
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2"

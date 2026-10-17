@@ -25,13 +25,13 @@ export interface PruneResult {
  * NULL, which means "not yet crawled") and drop their library rows. The games
  * row is kept as a tombstone so `/api/library/sync` will skip re-adding them.
  */
-export function pruneNoAchievementGames(
+export async function pruneNoAchievementGames(
   db: Db,
   { now = Date.now() }: { now?: number } = {},
-): PruneResult {
+): Promise<PruneResult> {
   const cutoff = now + CONFIRMED_HORIZON_MS;
 
-  const marked = db
+  const marked = await db
     .update(games)
     .set({ totalAchievements: 0, updatedAt: now })
     .where(
@@ -55,10 +55,9 @@ export function pruneNoAchievementGames(
             ),
         ),
       ),
-    )
-    .run();
+    );
 
-  const removed = db
+  const removed = await db
     .delete(userGameProgress)
     .where(
       inArray(
@@ -68,8 +67,7 @@ export function pruneNoAchievementGames(
           .from(games)
           .where(eq(games.totalAchievements, 0)),
       ),
-    )
-    .run();
+    );
 
-  return { marked: marked.changes, removed: removed.changes };
+  return { marked: marked[0].affectedRows, removed: removed[0].affectedRows };
 }

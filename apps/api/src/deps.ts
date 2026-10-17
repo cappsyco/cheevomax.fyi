@@ -8,12 +8,12 @@ export interface Deps {
   session: SessionManager;
 }
 
-export function buildDeps(): Deps {
+export async function buildDeps(): Promise<Deps> {
   if (!config.SESSION_SECRET) {
     throw new Error('SESSION_SECRET must be set (>=16 chars) to run the API');
   }
 
-  const db = openDb(config.DB_PATH);
+  const db = await openDb();
   const bucket = new TokenBucket(60, 30, 5);
   const steam = new SteamClientClass({
     steamApiKey: config.STEAM_API_KEY,

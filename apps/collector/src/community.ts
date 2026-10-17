@@ -20,24 +20,24 @@ function parseLimit(argv: string[]): number | null {
 }
 
 async function main(): Promise<void> {
-  const db = openDb(config.DB_PATH);
+  const db = await openDb();
   const limit = parseLimit(process.argv.slice(2));
-  const now = Date.now();
-
-  const candidates = db
+  const candidates = (await db
     .select({ appid: achievementStats.appid })
     .from(achievementStats)
     .where(
       and(eq(achievementStats.hidden, 1), isNull(achievementStats.description)),
     )
-    .groupBy(achievementStats.appid)
-    .all()
-    .map((r) => r.appid)
-    .filter((appid) => needsCommunityFill(db, appid));
+    .groupBy(achievementStats.appid))
+    .map((r) => r.appid);
+  const missing: number[] = [];
+  for (const appid of candidates) {
+    if (await needsCommunityFill(db, appid)) missing.push(appid);
+  }
 
-  const targets = limit ? candidates.slice(0, limit) : candidates;
+  const targets = limit ? missing.slice(0, limit) : missing;
   console.log(
-    `[community] ${candidates.length} game(s) missing hidden descriptions` +
+    `[community] ${missing.length} game(s) missing hidden descriptions` +
       (limit ? `, processing ${targets.length}` : ''),
   );
 
@@ -69,18 +69,18 @@ async function main(): Promise<void> {
     }
   }
 
-  const remaining = db
+  const remaining = (await db
     .select({ n: count() })
     .from(achievementStats)
     .where(
       and(eq(achievementStats.hidden, 1), isNull(achievementStats.description)),
-    )
-    .get()?.n;
+    ))[0]?.n;
 
   console.log(
     `[community] done: ${filled} game(s) filled (${updatedTotal} descriptions), ${failed} failed`,
   );
   console.log(`[community] hidden without description remaining: ${remaining ?? 0}`);
+  await db.$client.end();
 }
 
 main().catch((error) => {

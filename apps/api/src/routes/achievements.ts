@@ -30,10 +30,10 @@ function parseFlags(raw: string | null): string[] {
 
 export function registerAllAchievementsRoutes(app: FastifyInstance, deps: Deps): void {
   app.get('/api/achievements/all', async (request, reply) => {
-    const user = requireUser(deps, request, reply);
+    const user = await requireUser(deps, request, reply);
     if (!user) return;
 
-    const rows = deps.db
+    const rows = await deps.db
       .select({
         appid: userAchievements.appid,
         apiName: userAchievements.achievementApiName,
@@ -66,8 +66,7 @@ export function registerAllAchievementsRoutes(app: FastifyInstance, deps: Deps):
         ),
       )
       .where(eq(userAchievements.userId, user.id))
-      .orderBy(desc(achievementStats.finalDifficulty))
-      .all();
+      .orderBy(desc(achievementStats.finalDifficulty));
 
     const achievements = rows
       .filter((r) => r.unlocked === 1 && r.finalDifficulty != null)

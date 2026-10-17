@@ -73,21 +73,19 @@ export async function refreshOwnerBands(
 
   const existing = new Map<number, number | null>();
   if (options.appids && options.appids.length > 0) {
-    const rows = db
+    const rows = await db
       .select({ appid: gamePlayerEstimates.appid, computedAt: gamePlayerEstimates.computedAt })
       .from(gamePlayerEstimates)
-      .where(inArray(gamePlayerEstimates.appid, options.appids))
-      .all();
+      .where(inArray(gamePlayerEstimates.appid, options.appids));
     for (const r of rows) existing.set(r.appid, r.computedAt);
   } else if (!options.force) {
-    const rows = db
+    const rows = await db
       .select({ appid: gamePlayerEstimates.appid, computedAt: gamePlayerEstimates.computedAt })
-      .from(gamePlayerEstimates)
-      .all();
+      .from(gamePlayerEstimates);
     for (const r of rows) existing.set(r.appid, r.computedAt);
   }
 
-  const candidates = options.appids ?? db.select({ appid: games.appid }).from(games).all().map((r) => r.appid);
+  const candidates = options.appids ?? (await db.select({ appid: games.appid }).from(games)).map((r) => r.appid);
 
   const due = candidates.filter((appid) => {
     if (options.force) return true;
@@ -105,7 +103,7 @@ export async function refreshOwnerBands(
     if (!band) {
       failed += 1;
     } else {
-      db.insert(gamePlayerEstimates)
+      await db.insert(gamePlayerEstimates)
         .values({
           appid,
           estimatedPlayers: band.low,
@@ -113,16 +111,14 @@ export async function refreshOwnerBands(
           confidence: bandConfidence(band),
           computedAt: now,
         })
-        .onConflictDoUpdate({
-          target: gamePlayerEstimates.appid,
+        .onDuplicateKeyUpdate({
           set: {
             estimatedPlayers: band.low,
             method: 'steamspy_band',
             confidence: bandConfidence(band),
             computedAt: now,
           },
-        })
-        .run();
+        });
       fetched += 1;
     }
     if (i < limited.length - 1) await sleep(REQUEST_SPACING_MS);
@@ -132,14 +128,14 @@ export async function refreshOwnerBands(
 }
 
 /** Read the estimated owner lower bound for a set of appids. */
-export function loadOwnerLows(db: Db, appids?: number[]): Map<number, number> {
+export async function loadOwnerLows(db: Db, appids?: number[]): Promise<Map<number, number>> {
   const query = db
     .select({
       appid: gamePlayerEstimates.appid,
       estimatedPlayers: gamePlayerEstimates.estimatedPlayers,
     })
     .from(gamePlayerEstimates);
-  const rows = appids && appids.length > 0 ? query.where(inArray(gamePlayerEstimates.appid, appids)).all() : query.all();
+  const rows = appids && appids.length > 0 ? await query.where(inArray(gamePlayerEstimates.appid, appids)) : await query;
   const map = new Map<number, number>();
   for (const r of rows) {
     if (r.estimatedPlayers != null) map.set(r.appid, r.estimatedPlayers);

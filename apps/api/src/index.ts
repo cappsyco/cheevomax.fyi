@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
-import { config, repoRoot } from '@cheevomax/shared';
+import { closeDb, config, repoRoot } from '@cheevomax/shared';
 import { buildDeps } from './deps';
 import { registerAuthRoutes } from './routes/auth';
 import { registerMeRoutes } from './routes/me';
@@ -18,8 +18,9 @@ async function main(): Promise<void> {
     );
   }
 
-  const deps = buildDeps();
+  const deps = await buildDeps();
   const app = Fastify({ logger: true });
+  app.addHook('onClose', async () => closeDb(deps.db));
 
   await app.register(cookie);
 

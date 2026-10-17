@@ -30,7 +30,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: Deps): void {
       // Profile fetch is best-effort; login still succeeds.
     }
 
-    ensureUser(deps.db, steamId, { personaName, avatar });
+    await ensureUser(deps.db, steamId, { personaName, avatar });
     deps.session.set(reply, steamId);
     reply.redirect(config.WEB_ORIGIN);
   });

@@ -1,4 +1,5 @@
-import { closeSync, openSync, statSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, statSync, unlinkSync, writeSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 export class LockHeldError extends Error {
   constructor(message: string) {
@@ -17,6 +18,7 @@ export class LockHeldError extends Error {
  * Returns a release function. Never throws once acquired.
  */
 export function acquireLock(lockPath: string, staleMs: number): () => void {
+  mkdirSync(dirname(lockPath), { recursive: true });
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const fd = openSync(lockPath, 'wx');

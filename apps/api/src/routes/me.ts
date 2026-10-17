@@ -3,18 +3,18 @@ import type { User } from '@cheevomax/shared';
 import { getUserBySteamId } from '../repo';
 import type { Deps } from '../deps';
 
-export function requireUser(
+export async function requireUser(
   deps: Deps,
   request: FastifyRequest,
   reply: FastifyReply,
-): User | null {
+): Promise<User | null> {
   const session = deps.session.get(request);
   if (!session) {
     reply.code(401).send({ error: 'unauthenticated' });
     return null;
   }
 
-  const user = getUserBySteamId(deps.db, session.steamId);
+  const user = await getUserBySteamId(deps.db, session.steamId);
   if (!user) {
     reply.code(401).send({ error: 'unauthenticated' });
     return null;
@@ -25,7 +25,7 @@ export function requireUser(
 
 export function registerMeRoutes(app: FastifyInstance, deps: Deps): void {
   app.get('/api/me', async (request, reply) => {
-    const user = requireUser(deps, request, reply);
+    const user = await requireUser(deps, request, reply);
     if (!user) return;
 
     reply.send({

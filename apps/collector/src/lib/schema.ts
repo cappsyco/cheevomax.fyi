@@ -13,14 +13,13 @@ const SCHEMA_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type SchemaOutcome = 'fetched' | 'skipped' | 'failed';
 
-function schemaFresh(db: Db, appid: number, now: number): boolean {
-  const row = db
+async function schemaFresh(db: Db, appid: number, now: number): Promise<boolean> {
+  const [row] = await db
     .select({ capturedAt: schemaSnapshots.capturedAt })
     .from(schemaSnapshots)
     .where(eq(schemaSnapshots.appid, appid))
     .orderBy(schemaSnapshots.capturedAt)
-    .limit(1)
-    .all()[0];
+    .limit(1);
   return row != null && now - row.capturedAt < SCHEMA_TTL_MS;
 }
 
@@ -36,7 +35,7 @@ export async function ensureSchema(
   appid: number,
   now: number,
 ): Promise<SchemaOutcome> {
-  if (schemaFresh(db, appid, now)) return 'skipped';
+  if (await schemaFresh(db, appid, now)) return 'skipped';
 
   let schema;
   try {
@@ -46,19 +45,18 @@ export async function ensureSchema(
   }
   if (schema.length === 0) return 'failed';
 
-  db.insert(schemaSnapshots)
+  await db.insert(schemaSnapshots)
     .values({
       appid,
       rawJson: JSON.stringify(schema),
       capturedAt: now,
-    })
-    .run();
+    });
 
-  db.transaction((tx) => {
+  await db.transaction(async (tx) => {
     for (const a of schema) {
       const nlp = classifyAchievement(a.displayName, a.description);
       const flags = JSON.stringify(nlp.flags);
-      tx.insert(achievementStats)
+      await tx.insert(achievementStats)
         .values({
           appid,
           achievementApiName: a.apiName,
@@ -71,8 +69,7 @@ export async function ensureSchema(
           nlpFlags: flags,
           lastUpdated: now,
         })
-        .onConflictDoUpdate({
-          target: [achievementStats.appid, achievementStats.achievementApiName],
+        .onDuplicateKeyUpdate({
           set: {
             displayName: a.displayName,
             // Steam omits descriptions for hidden achievements; never overwrite
@@ -85,8 +82,7 @@ export async function ensureSchema(
             nlpFlags: flags,
             lastUpdated: now,
           },
-        })
-        .run();
+        });
     }
   });
 

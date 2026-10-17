@@ -1,5 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import {
+  achievementPctHistory,
   achievementStats,
   type Db,
   SCORING_VERSION,
@@ -30,22 +31,30 @@ export interface RescoreResult {
  * Load the most recent snapshot of every achievement across the whole corpus,
  * joined to any S6 NLP prior already stored on achievement_stats.
  */
-function loadLatestAchievements(db: Db): LatestRow[] {
-  return db.all<LatestRow>(sql`
-    SELECT h.appid                                   AS appid,
-           h.achievement_api_name                    AS achievementApiName,
-           h.global_pct                              AS globalPct,
-           s.nlp_difficulty_prior                    AS nlpPrior,
-           s.description                             AS description
-    FROM achievement_pct_history h
-    LEFT JOIN achievement_stats s
-      ON s.appid = h.appid AND s.achievement_api_name = h.achievement_api_name
-    WHERE (h.appid, h.captured_at) IN (
-      SELECT appid, MAX(captured_at)
-      FROM achievement_pct_history
-      GROUP BY appid
+async function loadLatestAchievements(db: Db): Promise<LatestRow[]> {
+  return db
+    .select({
+      appid: achievementPctHistory.appid,
+      achievementApiName: achievementPctHistory.achievementApiName,
+      globalPct: achievementPctHistory.globalPct,
+      nlpPrior: achievementStats.nlpDifficultyPrior,
+      description: achievementStats.description,
+    })
+    .from(achievementPctHistory)
+    .leftJoin(
+      achievementStats,
+      and(
+        eq(achievementStats.appid, achievementPctHistory.appid),
+        eq(achievementStats.achievementApiName, achievementPctHistory.achievementApiName),
+      ),
     )
-  `);
+    .where(sql`
+      ${achievementPctHistory.capturedAt} = (
+        SELECT MAX(h2.captured_at)
+        FROM achievement_pct_history h2
+        WHERE h2.appid = ${achievementPctHistory.appid}
+      )
+    `);
 }
 
 function clamp100(v: number): number {
@@ -63,8 +72,8 @@ function clamp100(v: number): number {
  * One score per achievement, identical logic for every game, so tiers are
  * directly comparable across the catalogue (D12).
  */
-export function rescoreCorpus(db: Db): RescoreResult {
-  const rows = loadLatestAchievements(db);
+export async function rescoreCorpus(db: Db): Promise<RescoreResult> {
+  const rows = await loadLatestAchievements(db);
   if (rows.length === 0) return { games: 0, achievements: 0, updated: 0 };
 
   // Per-game conditional rarity (S1 cross-game normalisation).
@@ -114,10 +123,10 @@ export function rescoreCorpus(db: Db): RescoreResult {
   );
 
   const now = Date.now();
-  const ownerLows = loadOwnerLows(db);
+  const ownerLows = await loadOwnerLows(db);
   let updated = 0;
 
-  db.transaction((tx) => {
+  await db.transaction(async (tx) => {
     for (const p of prepared) {
       const key = `${p.appid}:${p.apiName}`;
       const calibratedDifficulty = difficulty.get(key) ?? 0;
@@ -138,7 +147,7 @@ export function rescoreCorpus(db: Db): RescoreResult {
         tier: tierForScore(finalDifficulty),
       });
 
-      const result = tx
+      const result = await tx
         .insert(achievementStats)
         .values({
           appid: p.appid,
@@ -154,8 +163,7 @@ export function rescoreCorpus(db: Db): RescoreResult {
           scoringVersion: SCORING_VERSION,
           lastUpdated: now,
         })
-        .onConflictDoUpdate({
-          target: [achievementStats.appid, achievementStats.achievementApiName],
+        .onDuplicateKeyUpdate({
           set: {
             globalPct: p.globalPct,
             conditionalRarity: p.conditionalRarity,
@@ -168,9 +176,8 @@ export function rescoreCorpus(db: Db): RescoreResult {
             scoringVersion: SCORING_VERSION,
             lastUpdated: now,
           },
-        })
-        .run();
-      updated += result.changes;
+        });
+      if (result[0].affectedRows > 0) updated += 1;
     }
   });
 

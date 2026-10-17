@@ -109,9 +109,9 @@ packages/shared Types + scoring logic shared by api and collector
 - **Runtime**: Node.js + TypeScript (Fastify)
 - **Authentication**: Steam OpenID 2.0 (via the `openid` package or equivalent; verify responses against steamcommunity.com/openid/login)
 - **API Integration**: official Steam Web API only (free key from https://steamcommunity.com/dev)
-- **Database**: SQLite (single file on account disk, WAL mode), accessed via Drizzle ORM
+- **Database**: MySQL/MariaDB provided by cPanel, accessed asynchronously via Drizzle ORM and `mysql2`
   - Store: user profiles, cached achievement data, difficulty scores
-  - Drizzle keeps a Postgres migration path open if hosting outgrows shared
+  - Checked-in MySQL migrations are applied at API startup
 
 ### Frontend
 - **Framework**: React (Vite)
@@ -166,7 +166,7 @@ All endpoints on `api.steampowered.com`. Third-party wrappers (e.g. steamapis.co
 
 ## Database Schema
 
-**Reference only — written in Postgres dialect.** Implementation uses SQLite via Drizzle; the Drizzle models are the source of truth once written. Translate types: `NUMERIC` → `REAL` (the S7 precision rationale is obsolete — Valve rounds percentages to one decimal, see `decisions.md` D11), `TIMESTAMPTZ` → epoch-seconds `INTEGER`, arrays → JSON. Extended schema in `data_sources_and_signals.md` Section 5 applies (same translation note).
+**Reference only — written in Postgres dialect.** Implementation uses MySQL/MariaDB via Drizzle; the Drizzle models are the source of truth. Translate types: `NUMERIC` → `DOUBLE` (the S7 precision rationale is obsolete — Valve rounds percentages to one decimal, see `decisions.md` D11), `TIMESTAMPTZ` → epoch-millisecond `BIGINT`, arrays → JSON text. Extended schema in `data_sources_and_signals.md` Section 5 applies (same translation note).
 
 ```sql
 -- Users

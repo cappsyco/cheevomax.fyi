@@ -12,10 +12,10 @@ export interface StoreFillResult {
  * "not yet checked" and the empty string to mean "checked, no store image" so
  * that a game with genuinely no banner is not refetched on every tick.
  */
-export function missingHeaderImageAppids(
+export async function missingHeaderImageAppids(
   db: Db,
   opts: { appids?: number[]; limit?: number } = {},
-): number[] {
+): Promise<number[]> {
   const conditions = [isNull(games.headerImage)];
   if (opts.appids && opts.appids.length > 0) {
     conditions.push(inArray(games.appid, opts.appids));
@@ -27,7 +27,7 @@ export function missingHeaderImageAppids(
     .where(and(...conditions))
     .orderBy(asc(games.appid));
 
-  const rows = opts.limit ? base.limit(opts.limit).all() : base.all();
+  const rows = opts.limit ? await base.limit(opts.limit) : await base;
   return rows.map((r) => r.appid);
 }
 
@@ -51,16 +51,14 @@ export async function refreshStoreImage(
 
   if (!details?.headerImage) {
     // Record that we checked so we don't retry forever.
-    db.update(games)
+    await db.update(games)
       .set({ headerImage: '', updatedAt: now })
-      .where(eq(games.appid, appid))
-      .run();
+      .where(eq(games.appid, appid));
     return { fetched: 1, updated: 0, failed: 0 };
   }
 
-  db.update(games)
+  await db.update(games)
     .set({ headerImage: details.headerImage, updatedAt: now })
-    .where(eq(games.appid, appid))
-    .run();
+    .where(eq(games.appid, appid));
   return { fetched: 1, updated: 1, failed: 0 };
 }

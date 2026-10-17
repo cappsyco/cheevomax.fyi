@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
   enqueueGames,
   games,
@@ -32,35 +32,31 @@ export async function syncLibrary(
   // Games the collector has confirmed have no achievements. They are omitted
   // from the library entirely (not shown, not stored, not re-queued).
   const noAchievements = new Set(
-    db
+    (await db
       .select({ appid: games.appid })
       .from(games)
       .where(eq(games.totalAchievements, 0))
-      .all()
-      .map((r) => r.appid),
+    ).map((r) => r.appid),
   );
 
   const kept = owned.filter((g) => !noAchievements.has(g.appid));
 
-  db.transaction((tx) => {
+  await db.transaction(async (tx) => {
     for (const g of kept) {
-      tx.insert(games)
+      await tx.insert(games)
         .values({ appid: g.appid, name: g.name, createdAt: now, updatedAt: now })
-        .onConflictDoNothing()
-        .run();
+        .onDuplicateKeyUpdate({ set: { appid: sql`${games.appid}` } });
 
-      tx.insert(userGameProgress)
+      await tx.insert(userGameProgress)
         .values({
           userId,
           appid: g.appid,
           playtimeMinutes: g.playtimeForever,
           lastSynced: now,
         })
-        .onConflictDoUpdate({
-          target: [userGameProgress.userId, userGameProgress.appid],
+        .onDuplicateKeyUpdate({
           set: { playtimeMinutes: g.playtimeForever, lastSynced: now },
-        })
-        .run();
+        });
     }
   });
 
@@ -71,19 +67,18 @@ export async function syncLibrary(
       .map((g) => g.appid)
       .filter((appid) => noAchievements.has(appid));
     if (stale.length > 0) {
-      db.delete(userGameProgress)
+      await db.delete(userGameProgress)
         .where(
           and(
             eq(userGameProgress.userId, userId),
             inArray(userGameProgress.appid, stale),
           ),
-        )
-        .run();
+        );
     }
   }
 
   // Queue any newly-seen games so the collector will start scoring them.
-  enqueueGames(
+  await enqueueGames(
     db,
     kept.map((g) => g.appid),
     { source: 'user', userCount: 1 },
@@ -101,7 +96,7 @@ export async function syncLibrary(
       if (achievements.length === 0) continue;
 
       const unlocked = achievements.filter((a) => a.achieved).length;
-      db.update(userGameProgress)
+      await db.update(userGameProgress)
         .set({
           unlockedCount: unlocked,
           totalCount: achievements.length,
@@ -112,12 +107,11 @@ export async function syncLibrary(
             eq(userGameProgress.userId, userId),
             eq(userGameProgress.appid, g.appid),
           ),
-        )
-        .run();
+        );
 
-      db.transaction((tx) => {
+      await db.transaction(async (tx) => {
         for (const a of achievements) {
-          tx.insert(userAchievements)
+          await tx.insert(userAchievements)
             .values({
               userId,
               appid: g.appid,
@@ -125,18 +119,12 @@ export async function syncLibrary(
               unlocked: a.achieved ? 1 : 0,
               unlockedAt: a.unlockTime,
             })
-            .onConflictDoUpdate({
-              target: [
-                userAchievements.userId,
-                userAchievements.appid,
-                userAchievements.achievementApiName,
-              ],
+            .onDuplicateKeyUpdate({
               set: {
                 unlocked: a.achieved ? 1 : 0,
                 unlockedAt: a.unlockTime,
               },
-            })
-            .run();
+            });
         }
       });
 

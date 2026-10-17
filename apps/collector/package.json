@@ -22,7 +22,6 @@
   },
   "dependencies": {
     "@cheevomax/shared": "workspace:^",
-    "better-sqlite3": "12.4.1",
     "drizzle-orm": "^0.45.4",
     "tsx": "^4.23.15"
   },

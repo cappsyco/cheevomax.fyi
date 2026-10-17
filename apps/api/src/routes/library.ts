@@ -15,10 +15,10 @@ function headerUrl(appid: number, stored: string | null): string {
 
 export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
   app.get('/api/library', async (request, reply) => {
-    const user = requireUser(deps, request, reply);
+    const user = await requireUser(deps, request, reply);
     if (!user) return;
 
-    const rows = deps.db
+    const rows = await deps.db
       .select({
         appid: userGameProgress.appid,
         name: games.name,
@@ -36,8 +36,7 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
           or(isNull(games.totalAchievements), gt(games.totalAchievements, 0)),
         ),
       )
-      .orderBy(desc(userGameProgress.playtimeMinutes))
-      .all();
+      .orderBy(desc(userGameProgress.playtimeMinutes));
 
     reply.send({
       count: rows.length,
@@ -58,7 +57,7 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
   });
 
   app.post('/api/library/sync', async (request, reply) => {
-    const user = requireUser(deps, request, reply);
+    const user = await requireUser(deps, request, reply);
     if (!user) return;
 
     const result = await syncLibrary(

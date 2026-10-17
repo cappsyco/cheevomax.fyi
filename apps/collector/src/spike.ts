@@ -1,5 +1,5 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { achievementPctHistory, config, games, openDb } from '@cheevomax/shared';
+import { achievementPctHistory, games, openDb, closeDb, type Db } from '@cheevomax/shared';
 
 // Throwaway Day-2 validation spike (docs/implementation_guidance.md).
 // Tests the two assumptions the project plan rests on:
@@ -22,8 +22,7 @@ interface GameSample {
   achievements: Achievement[];
 }
 
-function latestPerAppid() {
-  const db = openDb(config.DB_PATH);
+async function latestPerAppid(db: Db) {
   return db
     .select({
       appid: achievementPctHistory.appid,
@@ -35,12 +34,10 @@ function latestPerAppid() {
     .leftJoin(games, eq(games.appid, achievementPctHistory.appid))
     .groupBy(achievementPctHistory.appid)
     .orderBy(desc(sql`count(distinct ${achievementPctHistory.achievementApiName})`))
-    .limit(GAME_COUNT)
-    .all();
+    .limit(GAME_COUNT);
 }
 
-function loadGame(appid: number, capturedAt: number): Achievement[] {
-  const db = openDb(config.DB_PATH);
+async function loadGame(db: Db, appid: number, capturedAt: number): Promise<Achievement[]> {
   return db
     .select({
       apiName: achievementPctHistory.achievementApiName,
@@ -52,8 +49,7 @@ function loadGame(appid: number, capturedAt: number): Achievement[] {
         eq(achievementPctHistory.appid, appid),
         eq(achievementPctHistory.capturedAt, capturedAt),
       ),
-    )
-    .all();
+    );
 }
 
 function rank(values: Achievement[]): Map<string, number> {
@@ -113,14 +109,15 @@ async function steamspyOwners(appid: number): Promise<{ owners: string; low: num
 }
 
 async function main(): Promise<void> {
-  const head = latestPerAppid();
+  const db = await openDb();
+  const head = await latestPerAppid(db);
 
   console.log('S1 / S7 VALIDATION SPIKE');
   console.log(`sample: ${head.length} games with the most achievements\n`);
 
   const samples: GameSample[] = [];
   for (const g of head) {
-    const achievements = loadGame(g.appid, g.capturedAt);
+    const achievements = await loadGame(db, g.appid, g.capturedAt);
     if (achievements.length < 5) continue;
     samples.push({
       appid: g.appid,
@@ -207,6 +204,7 @@ async function main(): Promise<void> {
   console.log(
     `  (one-decimal rounding caps reconstructable denominator at ~1000 for every game)`,
   );
+  await closeDb(db);
 }
 
 main().catch((error) => {

@@ -394,11 +394,11 @@ changelog of re-rated achievements), never silent.
 
 ## 5. SCHEMA ADDITIONS
 
-> **SQLite note:** SQL below is written in Postgres dialect for reference.
-> Implementation uses SQLite via Drizzle — translate types:
-> `NUMERIC(20,16)` → `REAL` (the S7 precision rationale is obsolete — Valve
-> rounds to one decimal, see Section 2 / D11 — but `REAL` remains the natural
-> type), `TIMESTAMPTZ` → epoch-seconds `INTEGER`, `TEXT[]` → JSON text.
+> **Database note:** SQL below is written in Postgres dialect for reference.
+> Implementation uses MySQL/MariaDB via Drizzle — translate types:
+> `NUMERIC(20,16)` → `DOUBLE` (the S7 precision rationale is obsolete — Valve
+> rounds to one decimal, see Section 2 / D11), `TIMESTAMPTZ` → epoch-millisecond
+> `BIGINT`, `TEXT[]` → JSON text.
 > Drizzle models are the source of truth once written.
 
 ```sql

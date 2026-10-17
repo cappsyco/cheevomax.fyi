@@ -6,23 +6,14 @@ export interface SteamProfile {
   avatar: string | null;
 }
 
-export function getUserBySteamId(db: Db, steamId: string): User | undefined {
-  return db.select().from(users).where(eq(users.steamId, steamId)).get();
+export async function getUserBySteamId(db: Db, steamId: string): Promise<User | undefined> {
+  const rows = await db.select().from(users).where(eq(users.steamId, steamId)).limit(1);
+  return rows[0];
 }
 
-export function ensureUser(db: Db, steamId: string, profile: SteamProfile): User {
+export async function ensureUser(db: Db, steamId: string, profile: SteamProfile): Promise<User> {
   const now = Date.now();
-  const existing = getUserBySteamId(db, steamId);
-
-  if (existing) {
-    db.update(users)
-      .set({ username: profile.personaName, avatarUrl: profile.avatar })
-      .where(eq(users.id, existing.id))
-      .run();
-    return { ...existing, username: profile.personaName, avatarUrl: profile.avatar };
-  }
-
-  return db
+  await db
     .insert(users)
     .values({
       steamId,
@@ -30,6 +21,11 @@ export function ensureUser(db: Db, steamId: string, profile: SteamProfile): User
       avatarUrl: profile.avatar,
       createdAt: now,
     })
-    .returning()
-    .get();
+    .onDuplicateKeyUpdate({
+      set: { username: profile.personaName, avatarUrl: profile.avatar },
+    });
+
+  const user = await getUserBySteamId(db, steamId);
+  if (!user) throw new Error(`Failed to load user after upsert (Steam ID ${steamId})`);
+  return user;
 }

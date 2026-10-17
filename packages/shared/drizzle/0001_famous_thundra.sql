@@ -1,1 +1,0 @@
-ALTER TABLE `achievement_stats` ADD `scoring_version` text;

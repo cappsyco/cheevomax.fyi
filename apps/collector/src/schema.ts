@@ -13,12 +13,10 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const db = openDb(config.DB_PATH);
-  const appids = db
+  const db = await openDb();
+  const appids = (await db
     .selectDistinct({ appid: achievementPctHistory.appid })
-    .from(achievementPctHistory)
-    .all()
-    .map((r) => r.appid);
+    .from(achievementPctHistory)).map((r) => r.appid);
 
   const bucket = new TokenBucket(config.TICK_BUDGET, config.TICK_BUDGET / 60, 5);
   const steam = new SteamClient({
@@ -48,6 +46,7 @@ async function main(): Promise<void> {
   console.log(
     `[schema] ${fetched} fetched, ${skipped} fresh, ${failed} failed (${appids.length} games)`,
   );
+  await db.$client.end();
 }
 
 main().catch((error) => {

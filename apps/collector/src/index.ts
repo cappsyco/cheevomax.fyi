@@ -2,11 +2,13 @@ import { pathToFileURL } from 'node:url';
 import { asc, desc, eq, lte } from 'drizzle-orm';
 import {
   CommunityClient,
+  type Db,
   SteamClient,
   SteamHttpError,
   StoreClient,
   TokenBucket,
   config,
+  closeDb,
   crawlQueue,
   failureBackoffMs,
   games,
@@ -40,8 +42,8 @@ export interface TickResult {
 }
 
 export async function runTick(): Promise<TickResult> {
-  const db = openDb(config.DB_PATH);
-  const release = acquireLock(`${config.DB_PATH}.lock`, config.LOCK_STALE_MS);
+  const release = acquireLock(config.COLLECTOR_LOCK_PATH, config.LOCK_STALE_MS);
+  let db: Db | undefined;
 
   // Start nearly empty so the tick paces its requests instead of firing a
   // burst of `budget` calls; refills at budget-per-minute thereafter.
@@ -71,14 +73,14 @@ export async function runTick(): Promise<TickResult> {
   const crawledAppids: number[] = [];
 
   try {
+    db = await openDb();
     const now = Date.now();
-    const due = db
+    const due = await db
       .select()
       .from(crawlQueue)
       .where(lte(crawlQueue.nextCrawlAt, now))
       .orderBy(desc(crawlQueue.priorityScore), asc(crawlQueue.nextCrawlAt))
-      .limit(config.TICK_BUDGET)
-      .all();
+      .limit(config.TICK_BUDGET);
 
     console.log(`[tick] ${due.length} game(s) due, budget ${config.TICK_BUDGET}`);
 
@@ -91,28 +93,26 @@ export async function runTick(): Promise<TickResult> {
           // An empty list means the game has no global achievement stats, i.e.
           // no Steam achievements (e.g. Dota 2). Record 0 so it is excluded
           // from libraries; a later successful crawl would overwrite this.
-          db.update(games)
+          await db.update(games)
             .set({ totalAchievements: 0, updatedAt: startedAt })
-            .where(eq(games.appid, row.appid))
-            .run();
+            .where(eq(games.appid, row.appid));
           const failures = row.consecutiveFailures + 1;
-          db.update(crawlQueue)
+          await db.update(crawlQueue)
             .set({
               lastAttemptAt: startedAt,
               consecutiveFailures: failures,
               nextCrawlAt: startedAt + failureBackoffMs(failures),
             })
-            .where(eq(crawlQueue.appid, row.appid))
-            .run();
+            .where(eq(crawlQueue.appid, row.appid));
           console.warn(`[tick] appid=${row.appid} returned no achievements`);
           continue;
         }
 
-        snapshotRows += saveSnapshot(db, row.appid, percentages, startedAt);
+        snapshotRows += await saveSnapshot(db, row.appid, percentages, startedAt);
         if (config.STEAM_API_KEY) {
           await ensureSchema(db, steam, row.appid, startedAt);
         }
-        if (needsCommunityFill(db, row.appid)) {
+        if (await needsCommunityFill(db, row.appid)) {
           const filled = await refreshCommunityData(
             db,
             community,
@@ -125,18 +125,17 @@ export async function runTick(): Promise<TickResult> {
             );
           }
         }
-        const change = computePctChange(db, row.appid, percentages, startedAt);
+        const change = await computePctChange(db, row.appid, percentages, startedAt);
         const interval = nextCrawlIntervalMs({
           lastPctChange: change,
           userCount: row.userCount,
         });
 
-        db.update(games)
+        await db.update(games)
           .set({ totalAchievements: percentages.length, updatedAt: startedAt })
-          .where(eq(games.appid, row.appid))
-          .run();
+          .where(eq(games.appid, row.appid));
 
-        db.update(crawlQueue)
+        await db.update(crawlQueue)
           .set({
             lastCrawledAt: startedAt,
             lastAttemptAt: startedAt,
@@ -145,8 +144,7 @@ export async function runTick(): Promise<TickResult> {
             priorityScore: priorityScore(row.userCount, change),
             nextCrawlAt: startedAt + interval,
           })
-          .where(eq(crawlQueue.appid, row.appid))
-          .run();
+          .where(eq(crawlQueue.appid, row.appid));
 
         crawled += 1;
         crawledAppids.push(row.appid);
@@ -167,31 +165,28 @@ export async function runTick(): Promise<TickResult> {
           // Back off hard rather than retrying on the normal failure schedule.
           // Record 0 so the game is known to lack achievements (NULL would mean
           // "not yet crawled" and would still be shown in the library).
-          db.update(games)
+          await db.update(games)
             .set({ totalAchievements: 0, updatedAt: startedAt })
-            .where(eq(games.appid, row.appid))
-            .run();
-          db.update(crawlQueue)
+            .where(eq(games.appid, row.appid));
+          await db.update(crawlQueue)
             .set({
               lastAttemptAt: startedAt,
               nextCrawlAt: startedAt + NO_STATS_RECHECK_MS,
             })
-            .where(eq(crawlQueue.appid, row.appid))
-            .run();
+            .where(eq(crawlQueue.appid, row.appid));
           console.warn(
             `[tick] appid=${row.appid} has no achievement stats (HTTP ${error.status}); rechecking in ${NO_STATS_RECHECK_MS / DAY_MS}d`,
           );
           continue;
         }
         const failures = row.consecutiveFailures + 1;
-        db.update(crawlQueue)
+        await db.update(crawlQueue)
           .set({
             lastAttemptAt: startedAt,
             consecutiveFailures: failures,
             nextCrawlAt: startedAt + failureBackoffMs(failures),
           })
-          .where(eq(crawlQueue.appid, row.appid))
-          .run();
+          .where(eq(crawlQueue.appid, row.appid));
         console.error(
           `[tick] appid=${row.appid} failed (${failures}): ${(error as Error).message}`,
         );
@@ -209,7 +204,7 @@ export async function runTick(): Promise<TickResult> {
         );
       }
 
-      const storeTargets = missingHeaderImageAppids(db, {
+      const storeTargets = await missingHeaderImageAppids(db, {
         appids: crawledAppids,
         limit: STORE_IMAGES_PER_TICK,
       });
@@ -223,7 +218,7 @@ export async function runTick(): Promise<TickResult> {
           `[tick] store images: ${storeResolved} resolved of ${storeTargets.length} checked`,
         );
       }
-      const rescore = rescoreCorpus(db);
+      const rescore = await rescoreCorpus(db);
       rescored = rescore.achievements;
       console.log(
         `[tick] rescored ${rescore.achievements} achievement(s) across ${rescore.games} game(s)`,
@@ -234,6 +229,7 @@ export async function runTick(): Promise<TickResult> {
     return { due: due.length, crawled, snapshotRows, rescored };
   } finally {
     release();
+    if (db) await closeDb(db);
   }
 }
 

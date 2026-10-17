@@ -32,7 +32,7 @@ export function registerGamesRoutes(app: FastifyInstance, deps: Deps): void {
   app.get<{ Params: { appid: string } }>(
     '/api/games/:appid/achievements',
     async (request, reply) => {
-      const user = requireUser(deps, request, reply);
+      const user = await requireUser(deps, request, reply);
       if (!user) return;
 
       const appid = Number(request.params.appid);
@@ -41,7 +41,7 @@ export function registerGamesRoutes(app: FastifyInstance, deps: Deps): void {
         return;
       }
 
-      const game = deps.db
+      const gameRows = await deps.db
         .select({
           appid: games.appid,
           name: games.name,
@@ -49,9 +49,10 @@ export function registerGamesRoutes(app: FastifyInstance, deps: Deps): void {
         })
         .from(games)
         .where(eq(games.appid, appid))
-        .all()[0];
+        .limit(1);
+      const game = gameRows[0];
 
-      const rows = deps.db
+      const rows = await deps.db
         .select({
           apiName: achievementStats.achievementApiName,
           displayName: achievementStats.displayName,
@@ -80,8 +81,7 @@ export function registerGamesRoutes(app: FastifyInstance, deps: Deps): void {
             eq(userAchievements.userId, user.id),
           ),
         )
-        .where(eq(achievementStats.appid, appid))
-        .all();
+        .where(eq(achievementStats.appid, appid));
 
       const achievements = rows.map((r) => ({
         apiName: r.apiName,

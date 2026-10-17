@@ -17,11 +17,11 @@ export interface EnqueueOptions {
  * are never modified, so this is safe to call on every library sync.
  * Returns the number of rows actually inserted.
  */
-export function enqueueGames(
+export async function enqueueGames(
   db: Db,
   appids: number[],
   options: EnqueueOptions = {},
-): number {
+): Promise<number> {
   if (appids.length === 0) return 0;
 
   const now = Date.now();
@@ -31,11 +31,12 @@ export function enqueueGames(
   const unique = [...new Set(appids)];
 
   let inserted = 0;
-  db.transaction((tx) => {
+  await db.transaction(async (tx) => {
     for (let i = 0; i < unique.length; i += 200) {
       const chunk = unique.slice(i, i + 200);
-      const result = tx
+      const result = await tx
         .insert(crawlQueue)
+        .ignore()
         .values(
           chunk.map((appid) => ({
             appid,
@@ -45,10 +46,8 @@ export function enqueueGames(
             nextCrawlAt,
             addedAt: now,
           })),
-        )
-        .onConflictDoNothing()
-        .run();
-      inserted += result.changes;
+        );
+      inserted += result[0].affectedRows;
     }
   });
   return inserted;
@@ -58,15 +57,16 @@ export function enqueueGames(
  * Make queued games due immediately. With no `appids`, resets the whole queue
  * (used to force a full re-crawl). Returns the number of rows touched.
  */
-export function resetCrawlSchedule(db: Db, appids?: number[]): number {
+export async function resetCrawlSchedule(db: Db, appids?: number[]): Promise<number> {
   const now = Date.now();
   if (appids && appids.length > 0) {
     if (appids.length === 0) return 0;
-    return db
+    const result = await db
       .update(crawlQueue)
       .set({ nextCrawlAt: now })
-      .where(inArray(crawlQueue.appid, appids))
-      .run().changes;
+      .where(inArray(crawlQueue.appid, appids));
+    return result[0].affectedRows;
   }
-  return db.update(crawlQueue).set({ nextCrawlAt: now }).run().changes;
+  const result = await db.update(crawlQueue).set({ nextCrawlAt: now });
+  return result[0].affectedRows;
 }

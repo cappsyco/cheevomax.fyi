@@ -6,24 +6,23 @@ import {
 } from '@cheevomax/shared';
 
 /** Persist one capture of every achievement's global percentage. */
-export function saveSnapshot(
+export async function saveSnapshot(
   db: Db,
   appid: number,
   percentages: GlobalAchievementPercentage[],
   capturedAt: number,
-): number {
-  let inserted = 0;
-  db.transaction((tx) => {
-    for (const { apiName, percent } of percentages) {
-      const result = tx
-        .insert(achievementPctHistory)
-        .values({ appid, achievementApiName: apiName, globalPct: percent, capturedAt })
-        .onConflictDoNothing()
-        .run();
-      inserted += result.changes;
-    }
-  });
-  return inserted;
+): Promise<number> {
+  if (percentages.length === 0) return 0;
+  const result = await db
+    .insert(achievementPctHistory)
+    .ignore()
+    .values(percentages.map(({ apiName, percent }) => ({
+      appid,
+      achievementApiName: apiName,
+      globalPct: percent,
+      capturedAt,
+    })));
+  return result[0].affectedRows;
 }
 
 /**
@@ -31,13 +30,13 @@ export function saveSnapshot(
  * recent previous snapshot. Returns null when there is no earlier snapshot.
  * Achievements with no prior row are ignored (they cannot be compared).
  */
-export function computePctChange(
+export async function computePctChange(
   db: Db,
   appid: number,
   percentages: GlobalAchievementPercentage[],
   before: number,
-): number | null {
-  const previous = db
+): Promise<number | null> {
+  const [previous] = await db
     .select({ capturedAt: achievementPctHistory.capturedAt })
     .from(achievementPctHistory)
     .where(
@@ -47,12 +46,11 @@ export function computePctChange(
       ),
     )
     .orderBy(desc(achievementPctHistory.capturedAt))
-    .limit(1)
-    .get();
+    .limit(1);
 
   if (!previous) return null;
 
-  const previousRows = db
+  const previousRows = await db
     .select({
       apiName: achievementPctHistory.achievementApiName,
       globalPct: achievementPctHistory.globalPct,
@@ -63,8 +61,7 @@ export function computePctChange(
         eq(achievementPctHistory.appid, appid),
         eq(achievementPctHistory.capturedAt, previous.capturedAt),
       ),
-    )
-    .all();
+    );
 
   const previousByName = new Map(previousRows.map((r) => [r.apiName, r.globalPct]));
 

@@ -100,7 +100,7 @@ Velocity requires repeated snapshots of the *same* appid over time. A one-shot t
 
 ## TECHNICAL DECISIONS — SEE `decisions.md`
 
-All settled decisions (stack, hosting, SQLite, official-API-only, regex-first NLP, no public API, webapp-in-Week-1) live in `decisions.md`. Don't re-open them here.
+All settled decisions (stack, hosting, MySQL/MariaDB, official-API-only, regex-first NLP, no public API, webapp-in-Week-1) live in `decisions.md`. Don't re-open them here.
 
 One open item resolved in the spike:
 - **Conditional rarity gate**: global rule (most-unlocked achievement); alternative candidates logged for later calibration. Resolved — gate choice is irrelevant to within-game order (D11); S1 is cross-game only.

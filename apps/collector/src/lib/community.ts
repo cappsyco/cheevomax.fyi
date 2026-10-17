@@ -11,8 +11,8 @@ import {
  * missing. Steam's GetSchemaForGame omits descriptions for hidden achievements,
  * so these are the ones we need to backfill from the community page.
  */
-export function needsCommunityFill(db: Db, appid: number): boolean {
-  const row = db
+export async function needsCommunityFill(db: Db, appid: number): Promise<boolean> {
+  const [row] = await db
     .select({ n: count() })
     .from(achievementStats)
     .where(
@@ -21,8 +21,7 @@ export function needsCommunityFill(db: Db, appid: number): boolean {
         eq(achievementStats.hidden, 1),
         isNull(achievementStats.description),
       ),
-    )
-    .get();
+    );
   return (row?.n ?? 0) > 0;
 }
 
@@ -37,15 +36,15 @@ export interface CommunityFillResult {
  * fills gaps (existing values win) so the richer official schema is never
  * clobbered. Returns the number of rows updated.
  */
-export function applyCommunityData(
+export async function applyCommunityData(
   db: Db,
   appid: number,
   achievements: CommunityAchievement[],
   now: number,
-): number {
+): Promise<number> {
   const byName = new Map(achievements.map((a) => [a.apiName, a]));
 
-  const rows = db
+  const rows = await db
     .select({
       apiName: achievementStats.achievementApiName,
       description: achievementStats.description,
@@ -53,11 +52,10 @@ export function applyCommunityData(
       icongray: achievementStats.icongray,
     })
     .from(achievementStats)
-    .where(eq(achievementStats.appid, appid))
-    .all();
+    .where(eq(achievementStats.appid, appid));
 
   let updated = 0;
-  db.transaction((tx) => {
+  await db.transaction(async (tx) => {
     for (const row of rows) {
       const community = byName.get(row.apiName);
       if (!community) continue;
@@ -73,15 +71,14 @@ export function applyCommunityData(
       if (Object.keys(patch).length === 0) continue;
 
       patch.lastUpdated = now;
-      tx.update(achievementStats)
+      await tx.update(achievementStats)
         .set(patch)
         .where(
           and(
             eq(achievementStats.appid, appid),
             eq(achievementStats.achievementApiName, row.apiName),
           ),
-        )
-        .run();
+        );
       updated += 1;
     }
   });
@@ -109,7 +106,7 @@ export async function refreshCommunityData(
 
   return {
     fetched: 1,
-    updated: applyCommunityData(db, appid, achievements, now),
+    updated: await applyCommunityData(db, appid, achievements, now),
     failed: 0,
   };
 }

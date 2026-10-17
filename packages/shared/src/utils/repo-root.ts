@@ -6,7 +6,7 @@ let cached: string | undefined;
 
 /**
  * Locate the monorepo root by walking up from this file until we find the
- * pnpm workspace manifest. Used to anchor .env and SQLite paths so the
+ * pnpm workspace manifest. Used to anchor .env and collector lock paths so the
  * collector behaves identically whether it is run from the repo root, from
  * apps/collector, or from cron with an arbitrary working directory.
  */

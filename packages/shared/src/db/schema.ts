@@ -1,64 +1,65 @@
 import {
-  sqliteTable,
-  integer,
+  mysqlTable,
+  int,
   text,
-  real,
+  double,
+  varchar,
+  bigint,
   primaryKey,
   uniqueIndex,
   index,
-} from 'drizzle-orm/sqlite-core';
+} from 'drizzle-orm/mysql-core';
 
-// All timestamps are Unix epoch MILLISECONDS (INTEGER), set by application code.
-// All percentages are REAL (float64) — full precision is required for S7
-// player-count reconstruction.
+// Timestamps are Unix epoch milliseconds. bigint uses number mode because all
+// values are within JavaScript's safe integer range.
 
-export const users = sqliteTable('users', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  steamId: text('steam_id').notNull().unique(),
+export const users = mysqlTable('users', {
+  id: int('id').autoincrement().primaryKey(),
+  steamId: varchar('steam_id', { length: 17 }).notNull().unique(),
   username: text('username'),
   avatarUrl: text('avatar_url'),
-  createdAt: integer('created_at').notNull(),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
 });
 
-export const games = sqliteTable('games', {
-  appid: integer('appid').primaryKey(),
+export const games = mysqlTable('games', {
+  appid: int('appid').primaryKey(),
   name: text('name'),
   releaseDate: text('release_date'),
   iconUrl: text('icon_url'),
   headerImage: text('header_image'),
   genre: text('genre'),
-  totalAchievements: integer('total_achievements'),
-  createdAt: integer('created_at'),
-  updatedAt: integer('updated_at'),
+  totalAchievements: int('total_achievements'),
+  createdAt: bigint('created_at', { mode: 'number' }),
+  updatedAt: bigint('updated_at', { mode: 'number' }),
 });
 
-export const crawlQueue = sqliteTable(
+export const crawlQueue = mysqlTable(
   'crawl_queue',
   {
-    appid: integer('appid')
+    appid: int('appid')
       .primaryKey()
       .references(() => games.appid),
-    source: text('source').notNull().default('bootstrap'),
-    userCount: integer('user_count').notNull().default(0),
-    priorityScore: real('priority_score').notNull().default(0),
-    nextCrawlAt: integer('next_crawl_at').notNull(),
-    lastCrawledAt: integer('last_crawled_at'),
-    lastAttemptAt: integer('last_attempt_at'),
-    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
-    lastPctChange: real('last_pct_change'),
-    addedAt: integer('added_at').notNull(),
+    source: varchar('source', { length: 32 }).notNull().default('bootstrap'),
+    userCount: int('user_count').notNull().default(0),
+    priorityScore: double('priority_score').notNull().default(0),
+    nextCrawlAt: bigint('next_crawl_at', { mode: 'number' }).notNull(),
+    lastCrawledAt: bigint('last_crawled_at', { mode: 'number' }),
+    lastAttemptAt: bigint('last_attempt_at', { mode: 'number' }),
+    consecutiveFailures: int('consecutive_failures').notNull().default(0),
+    lastPctChange: double('last_pct_change'),
+    addedAt: bigint('added_at', { mode: 'number' }).notNull(),
   },
   (t) => [index('idx_crawl_queue_due').on(t.nextCrawlAt)],
 );
 
-export const achievementPctHistory = sqliteTable(
+export const achievementPctHistory = mysqlTable(
   'achievement_pct_history',
   {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    appid: integer('appid').notNull(),
-    achievementApiName: text('achievement_api_name').notNull(),
-    globalPct: real('global_pct').notNull(),
-    capturedAt: integer('captured_at').notNull(),
+    id: int('id').autoincrement().primaryKey(),
+    appid: int('appid').notNull(),
+    achievementApiName: varchar('achievement_api_name', { length: 255 }).notNull(),
+    globalPct: double('global_pct').notNull(),
+    capturedAt: bigint('captured_at', { mode: 'number' }).notNull(),
   },
   (t) => [
     uniqueIndex('uq_pct_history').on(t.appid, t.achievementApiName, t.capturedAt),
@@ -66,101 +67,101 @@ export const achievementPctHistory = sqliteTable(
   ],
 );
 
-export const achievementStats = sqliteTable(
+export const achievementStats = mysqlTable(
   'achievement_stats',
   {
-    appid: integer('appid').notNull(),
-    achievementApiName: text('achievement_api_name').notNull(),
+    appid: int('appid').notNull(),
+    achievementApiName: varchar('achievement_api_name', { length: 255 }).notNull(),
     displayName: text('display_name'),
     description: text('description'),
-    hidden: integer('hidden'),
+    hidden: int('hidden'),
     icon: text('icon'),
     icongray: text('icongray'),
-    globalPct: real('global_pct'),
-    conditionalRarity: real('conditional_rarity'),
+    globalPct: double('global_pct'),
+    conditionalRarity: double('conditional_rarity'),
     gateDefinition: text('gate_definition'),
-    velocityRecent: real('velocity_recent'),
-    earliestObservedUnlock: integer('earliest_observed_unlock'),
-    inferredAddedAt: integer('inferred_added_at'),
+    velocityRecent: double('velocity_recent'),
+    earliestObservedUnlock: bigint('earliest_observed_unlock', { mode: 'number' }),
+    inferredAddedAt: bigint('inferred_added_at', { mode: 'number' }),
     addedAtSource: text('added_at_source'),
-    nlpDifficultyPrior: real('nlp_difficulty_prior'),
+    nlpDifficultyPrior: double('nlp_difficulty_prior'),
     nlpFlags: text('nlp_flags'),
     conflictsWith: text('conflicts_with'),
-    unobtainableFlag: integer('unobtainable_flag').notNull().default(0),
-    priorDifficulty: real('prior_difficulty'),
-    calibratedDifficulty: real('calibrated_difficulty'),
-    finalDifficulty: real('final_difficulty'),
-    confidence: real('confidence'),
+    unobtainableFlag: int('unobtainable_flag').notNull().default(0),
+    priorDifficulty: double('prior_difficulty'),
+    calibratedDifficulty: double('calibrated_difficulty'),
+    finalDifficulty: double('final_difficulty'),
+    confidence: double('confidence'),
     evidence: text('evidence'),
-    scoringVersion: text('scoring_version'),
-    lastUpdated: integer('last_updated'),
+    scoringVersion: varchar('scoring_version', { length: 64 }),
+    lastUpdated: bigint('last_updated', { mode: 'number' }),
   },
   (t) => [primaryKey({ columns: [t.appid, t.achievementApiName] })],
 );
 
-export const schemaSnapshots = sqliteTable(
+export const schemaSnapshots = mysqlTable(
   'schema_snapshots',
   {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    appid: integer('appid').notNull(),
-    schemaVersion: text('schema_version'),
+    id: int('id').autoincrement().primaryKey(),
+    appid: int('appid').notNull(),
+    schemaVersion: varchar('schema_version', { length: 255 }),
     rawJson: text('raw_json').notNull(),
-    capturedAt: integer('captured_at').notNull(),
+    capturedAt: bigint('captured_at', { mode: 'number' }).notNull(),
   },
   (t) => [index('idx_schema_snapshots_game').on(t.appid, t.capturedAt)],
 );
 
-export const gamePlayerEstimates = sqliteTable('game_player_estimates', {
-  appid: integer('appid').primaryKey(),
-  estimatedPlayers: integer('estimated_players'),
-  method: text('method'),
-  confidence: real('confidence'),
-  computedAt: integer('computed_at'),
+export const gamePlayerEstimates = mysqlTable('game_player_estimates', {
+  appid: int('appid').primaryKey(),
+  estimatedPlayers: int('estimated_players'),
+  method: varchar('method', { length: 32 }),
+  confidence: double('confidence'),
+  computedAt: bigint('computed_at', { mode: 'number' }),
 });
 
-export const userGameProgress = sqliteTable(
+export const userGameProgress = mysqlTable(
   'user_game_progress',
   {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    userId: integer('user_id')
+    id: int('id').autoincrement().primaryKey(),
+    userId: int('user_id')
       .notNull()
       .references(() => users.id),
-    appid: integer('appid').notNull(),
-    unlockedCount: integer('unlocked_count').notNull().default(0),
-    totalCount: integer('total_count'),
-    playtimeMinutes: integer('playtime_minutes'),
-    lastSynced: integer('last_synced'),
+    appid: int('appid').notNull(),
+    unlockedCount: int('unlocked_count').notNull().default(0),
+    totalCount: int('total_count'),
+    playtimeMinutes: int('playtime_minutes'),
+    lastSynced: bigint('last_synced', { mode: 'number' }),
   },
   (t) => [uniqueIndex('uq_user_game_progress').on(t.userId, t.appid)],
 );
 
-export const userAchievements = sqliteTable(
+export const userAchievements = mysqlTable(
   'user_achievements',
   {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    userId: integer('user_id')
+    id: int('id').autoincrement().primaryKey(),
+    userId: int('user_id')
       .notNull()
       .references(() => users.id),
-    appid: integer('appid').notNull(),
-    achievementApiName: text('achievement_api_name').notNull(),
-    unlocked: integer('unlocked').notNull().default(0),
-    unlockedAt: integer('unlocked_at'),
+    appid: int('appid').notNull(),
+    achievementApiName: varchar('achievement_api_name', { length: 255 }).notNull(),
+    unlocked: int('unlocked').notNull().default(0),
+    unlockedAt: bigint('unlocked_at', { mode: 'number' }),
   },
   (t) => [
     uniqueIndex('uq_user_achievements').on(t.userId, t.appid, t.achievementApiName),
   ],
 );
 
-export const playtimeSnapshots = sqliteTable(
+export const playtimeSnapshots = mysqlTable(
   'playtime_snapshots',
   {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    userId: integer('user_id')
+    id: int('id').autoincrement().primaryKey(),
+    userId: int('user_id')
       .notNull()
       .references(() => users.id),
-    appid: integer('appid').notNull(),
-    playtimeMinutes: integer('playtime_minutes').notNull(),
-    capturedAt: integer('captured_at').notNull(),
+    appid: int('appid').notNull(),
+    playtimeMinutes: int('playtime_minutes').notNull(),
+    capturedAt: bigint('captured_at', { mode: 'number' }).notNull(),
   },
   (t) => [index('idx_playtime_snapshots_user').on(t.userId, t.appid, t.capturedAt)],
 );

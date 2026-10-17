@@ -9,7 +9,7 @@ TypeScript monorepo on pnpm workspaces:
 - `apps/web` — React + Vite + Tailwind (static build)
 - `packages/shared` — types + scoring logic shared by api and collector
 
-ORM: Drizzle. Database: SQLite (see D2/D3).
+ORM: Drizzle. Database: MySQL/MariaDB provided by cPanel (see D2/D3).
 
 ## D2 — Hosting
 Krystal shared (cPanel). Node apps run via cPanel "Setup Node.js App" (Passenger on LiteSpeed).
@@ -19,12 +19,13 @@ Implications:
 - Single server, local disk only — no external services.
 - Set the cPanel Node selector to **22** (confirmed 22.23.3 is available).
 
-## D3 — Database: SQLite (not Postgres/Mongo)
-Chosen to avoid running or renting a separate database service.
-- WAL mode; the only writers are the web app and the collector tick — write volume is tiny.
-- Backup = file copy; included in cPanel account backups.
-- Percentages stored as `REAL` (float64). The old "full 16-digit precision required for S7" rationale is obsolete — Valve rounds API percentages to one decimal (see D11). `REAL` is retained as the natural type.
-- Drizzle keeps a Postgres migration path open if hosting outgrows shared.
+## D3 — Database: MySQL/MariaDB
+Use the database service available in the cPanel account rather than SQLite, because Krystal shared hosting does not permit this account to execute the C compiler needed for SQLite's native Node addon.
+- Connect with `mysql2` and Drizzle's MySQL driver; this avoids native database dependencies and manual server-side compilation.
+- API and collector startup apply checked-in MySQL migrations. The database user therefore needs privileges to create and alter tables.
+- Percentages use `DOUBLE` (float64); timestamps use integer milliseconds.
+- Production data is stored in the cPanel MySQL database and included in the hosting provider's database backup policy.
+- No automated SQLite-to-MySQL data import is provided. The failed production SQLite setup had not accumulated usable application data.
 
 ## D4 — Steam API: official Valve endpoints only
 All fetches from `api.steampowered.com` with a free API key. steamapis.com and other third-party wrappers are not depended on. Rate limit is treated as unknown — assume well below the folklore "~100k/day" and route every fetch through a single budgeted queue with a token bucket.
@@ -47,9 +48,9 @@ Unowned-game recommender, HowLongToBeat integration (no official API + ToS risk)
 Webapp ships early (Week 1: OAuth + own library + read-only dashboard) rather than after the collector matures. Collector still starts Day 1 so S2/S4 history accumulates while the UI is built.
 
 ## D10 — Runtime & dev environment
-- **Node 22 LTS** (`>=22.14`) is the target for both dev and production (Krystal confirmed supports 22.23.3). Node 20 is EoL (March 2026) and cannot load `better-sqlite3` v13: v13 is built against **Node-API 10** (shipped in Node 22.14+), while Node 20.x only supports Node-API 9, which manifests as a segfault at module registration with no useful error.
-- Krystal's shared-hosting glibc is older than the glibc used by the `better-sqlite3@13` Linux prebuild. Use exact `better-sqlite3@12.4.1`, which supports Node 22, and set `npm_config_build_from_source=true` when installing on the host so node-gyp builds against its system libraries. Requires `make`, `g++`, and Python 3 (available on the reported host).
-- All development happens inside the **devcontainer** (`.devcontainer/`), a Node 22 image with `build-essential` for native modules. Do not treat the host machine as the dev environment.
+- **Node 22 LTS** (`>=22.14`) is the target for both dev and production (Krystal confirmed supports 22.23.3).
+- The database uses the pure-JavaScript `mysql2` client and does not require native compilation on Krystal.
+- All development happens inside the **devcontainer** (`.devcontainer/`), using Node 22.
 - Production: Krystal cPanel "Setup Node.js App" supports Node 22 (confirmed selectable as 22.23.3). Set the Node selector to **22**.
 
 ## D11 — Validation spike verdict (2026-10-17)

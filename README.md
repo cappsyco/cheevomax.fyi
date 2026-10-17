@@ -6,16 +6,16 @@ Steam achievement tracker that scores achievement difficulty beyond raw unlock p
 
 - `docs/project_spec.md` — original specification (scoring/API/schema sections partially superseded; see notes inline)
 - `docs/data_sources_and_signals.md` — signal catalogue, single global scoring metric, schema, build order (authoritative)
-- `docs/decisions.md` — ADR-lite decisions log (stack, hosting, SQLite, runtime, API policy, metric, spike verdict)
+- `docs/decisions.md` — ADR-lite decisions log (stack, hosting, MySQL, runtime, API policy, metric, spike verdict)
 - `docs/implementation_guidance.md` — practical next steps, pitfalls, spike results
 
 ## Stack (summary)
 
-TypeScript monorepo (pnpm): Fastify API + React/Vite web + cron-tick collector, SQLite via Drizzle. Node 22 LTS. Deployed to Krystal shared hosting. Official Valve Web API only.
+TypeScript monorepo (pnpm): Fastify API + React/Vite web + cron-tick collector, MySQL/MariaDB via Drizzle. Node 22 LTS. Deployed to Krystal shared hosting. Official Valve Web API only.
 
 ## Development (devcontainer)
 
-Everything runs inside the devcontainer — do not build on the host (native modules need the container's toolchain).
+Everything runs inside the devcontainer. Configure the MySQL connection in `.env` before starting the API or collector.
 
 Open the project in VS Code / Cursor and "Reopen in Container", or from a terminal:
 
@@ -30,7 +30,7 @@ Inside the container:
 pnpm install          # run automatically on first create
 cp .env.example .env  # then set STEAM_API_KEY + SESSION_SECRET (see below)
 pnpm typecheck        # typecheck all packages
-pnpm db:generate      # regenerate SQLite migrations after schema changes
+pnpm db:generate      # regenerate MySQL migrations after schema changes
 
 pnpm seed             # bootstrap the crawl queue from SteamSpy
 pnpm tick             # run one collector pass (crawl due games)
@@ -89,37 +89,48 @@ updating `tmp/restart.txt`.
    to the server directory deployed by `SFTP_APP_REMOTE_PATH`, and set the
    startup file to `server.mjs`. Keep the application root outside the public
    document root if possible.
-2. Add these environment variables in the Node.js App settings:
+2. In **MySQL Database Wizard**, create a database and a dedicated database
+   user, then grant that user all privileges on the database. Note the full
+   database name, username, and the database host shown by cPanel; account
+   prefixes are often included in the database and username.
+3. Add these environment variables in the Node.js App settings:
+   - `MYSQL_HOST` — the database host shown in cPanel (often `localhost`)
+   - `MYSQL_PORT=3306`
+   - `MYSQL_DATABASE` — the full cPanel database name
+   - `MYSQL_USER` — the full cPanel database username
+   - `MYSQL_PASSWORD` — the password for that MySQL user
+   - `COLLECTOR_LOCK_PATH` — an absolute writable path, e.g.
+     `/home/CPANEL_USER/cheevomax-data/collector.lock`
    - `NODE_ENV=production`
    - `SESSION_SECRET` — generate a private random value of at least 16 characters
    - `STEAM_API_KEY` — your Valve Web API key
-   - `DB_PATH` — an absolute, writable path outside the deployed application,
-     e.g. `/home/CPANEL_USER/cheevomax-data/cheevomax.db`
    - `WEB_ORIGIN=https://cheevomax.fyi`
    - `PUBLIC_API_URL=https://cheevomax.fyi`
    Do not set `PORT` manually; Passenger supplies it.
-3. Save the app, then use cPanel Terminal. Activate the Node environment using
+   Enter the database password directly in cPanel; do not put it in the
+   repository or send it in chat.
+4. Save the app, then use cPanel Terminal. Activate the Node environment using
    the command shown on the Node.js App page, `cd` to the application root, and
    run:
 
    ```sh
-   npm_config_build_from_source=true npx --yes pnpm@9.15.9 install --prod --frozen-lockfile
+   npx --yes pnpm@9.15.9 install --prod --frozen-lockfile
    ```
 
-   This installs native dependencies on the hosting server. Do not upload local
-   `node_modules` from the runner. The source-build flag ensures SQLite is
-   compiled against the server's system libraries rather than using an
-   incompatible prebuilt binary. `npx` runs the pinned pnpm version without
-   Corepack, which may not be available in cPanel's Node environment.
-4. Restart the Node.js application in cPanel. Confirm
+   `npx` runs the pinned pnpm version without Corepack, which may not be
+   available in cPanel's Node environment. This database driver does not need
+   native compilation, and application startup applies the bundled MySQL
+   migrations (so the database user must have schema-creation privileges).
+5. Restart the Node.js application in cPanel. Confirm
    `https://cheevomax.fyi/health` returns `{"ok":true}` and the homepage shows
    the Cheevomax login screen when logged out.
 
 After the first setup, workflow deployments upload code/build files and trigger
 Passenger to restart. If a future change modifies package manifests or
-`pnpm-lock.yaml`, run
-`npm_config_build_from_source=true npx --yes pnpm@9.15.9 install --prod --frozen-lockfile`
-again in the application root before or after that deployment.
+`pnpm-lock.yaml`, run `npx --yes pnpm@9.15.9 install --prod --frozen-lockfile`
+again in the application root before or after that deployment. There is no
+automatic import from the former local SQLite database; any SQLite data remains
+untouched and the MySQL database starts with a fresh schema.
 
 ## Collector
 

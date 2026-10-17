@@ -1,4 +1,4 @@
-import { isAbsolute, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { config as loadEnv } from 'dotenv';
 import { z } from 'zod';
 import { repoRoot } from './utils/repo-root';
@@ -7,10 +7,15 @@ loadEnv({ path: resolve(repoRoot(), '.env'), quiet: true });
 
 const EnvSchema = z.object({
   STEAM_API_KEY: z.string().min(1).optional(),
-  DB_PATH: z
+  MYSQL_HOST: z.string().default('127.0.0.1'),
+  MYSQL_PORT: z.coerce.number().int().positive().default(3306),
+  MYSQL_DATABASE: z.string().min(1).default('cheevomax'),
+  MYSQL_USER: z.string().min(1).default('root'),
+  MYSQL_PASSWORD: z.string().default(''),
+  COLLECTOR_LOCK_PATH: z
     .string()
-    .default('./data/cheevomax.db')
-    .transform((p) => (isAbsolute(p) ? p : resolve(repoRoot(), p))),
+    .default('./data/collector.lock')
+    .transform((p) => resolve(repoRoot(), p)),
   TICK_BUDGET: z.coerce.number().int().positive().default(100),
   REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
   LOCK_STALE_MS: z.coerce.number().int().positive().default(30 * 60 * 1000),

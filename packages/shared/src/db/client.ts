@@ -1,25 +1,37 @@
-import { mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Database from 'better-sqlite3';
-import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { createPool } from 'mysql2/promise';
+import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
+import { migrate } from 'drizzle-orm/mysql2/migrator';
+import type { Pool } from 'mysql2/promise';
+import { config } from '../config';
 import * as schema from './schema';
 
-export type Db = BetterSQLite3Database<typeof schema>;
+export type Db = MySql2Database<typeof schema> & { $client: Pool };
 
-const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.meta.url));
+const migrationsFolder = fileURLToPath(new URL('../../drizzle-mysql', import.meta.url));
 
-export function openDb(dbPath: string): Db {
-  const absolute = resolve(dbPath);
-  mkdirSync(dirname(absolute), { recursive: true });
+export async function openDb(): Promise<Db> {
+  const pool = createPool({
+    host: config.MYSQL_HOST,
+    port: config.MYSQL_PORT,
+    database: config.MYSQL_DATABASE,
+    user: config.MYSQL_USER,
+    password: config.MYSQL_PASSWORD,
+    waitForConnections: true,
+    connectionLimit: 5,
+    charset: 'utf8mb4',
+  });
 
-  const sqlite = new Database(absolute);
-  sqlite.pragma('journal_mode = WAL');
-  sqlite.pragma('foreign_keys = ON');
-  sqlite.pragma('busy_timeout = 5000');
-
-  const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder });
+  const db = drizzle(pool, { schema, mode: 'default' });
+  try {
+    await migrate(db, { migrationsFolder });
+  } catch (error) {
+    await pool.end();
+    throw error;
+  }
   return db;
+}
+
+export async function closeDb(db: Db): Promise<void> {
+  await db.$client.end();
 }

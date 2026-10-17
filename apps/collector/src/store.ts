@@ -18,10 +18,10 @@ function parseLimit(argv: string[]): number | null {
 }
 
 async function main(): Promise<void> {
-  const db = openDb(config.DB_PATH);
+  const db = await openDb();
   const limit = parseLimit(process.argv.slice(2));
 
-  const candidates = missingHeaderImageAppids(db);
+  const candidates = await missingHeaderImageAppids(db);
   const targets = limit ? candidates.slice(0, limit) : candidates;
   console.log(
     `[store] ${candidates.length} game(s) missing header image` +
@@ -57,11 +57,12 @@ async function main(): Promise<void> {
     }
   }
 
-  const remaining = missingHeaderImageAppids(db).length;
+  const remaining = (await missingHeaderImageAppids(db)).length;
   console.log(
     `[store] done: ${resolved} resolved, ${none} without image, ${failed} failed`,
   );
   console.log(`[store] games still unchecked: ${remaining}`);
+  await db.$client.end();
 }
 
 main().catch((error) => {
