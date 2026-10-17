@@ -68,28 +68,24 @@ Notes:
 ## Deployment
 
 `.forgejo/workflows/deploy.yml` builds `apps/web` and uploads its `dist/` files
-over FTP whenever a commit is pushed to `main` (or when manually started).
+over SFTP whenever a commit is pushed to `main` (or when manually started).
 It runs on a Forgejo Actions runner tagged `Main`. Configure these repository
 secrets in Forgejo before enabling deployments:
 
-- `FTP_HOST` — FTP server hostname
-- `FTP_PORT` — port number (optional; defaults to `21`)
-- `FTP_USERNAME` — FTP account name
-- `FTP_PASSWORD` — FTP account password
-- `FTP_REMOTE_PATH` — destination directory for the built site
+- `SFTP_HOST` — SSH/SFTP server hostname
+- `SFTP_PORT` — port number (optional; defaults to `22`)
+- `SFTP_USERNAME` — SFTP account name
+- `SFTP_PRIVATE_KEY` — private key for that account, including its header/footer lines
+- `SFTP_KNOWN_HOSTS` — pinned SSH host-key line(s) for the server
+- `SFTP_REMOTE_PATH` — destination directory for the built site
 
-The FTP account needs write access to the destination directory. FTP sends
-credentials and file contents without encryption; use this only on a trusted
-network. If the host offers FTPS, prefer that instead. This workflow
-deploys only the static frontend; it does not deploy or restart the Fastify API.
-The production web host must route `/api`, `/auth`, and `/health` to the API,
-which is not currently configured by this project.
-
-FTP uploads use passive mode. If the runner can connect to the FTP control port
-but uploads time out, check that the server advertises its public address for
-passive FTP and that its configured passive data-port range is open to the
-runner. The workflow tells curl to ignore a private or incorrect address
-advertised in the server's PASV response.
+The SFTP account needs SSH-key authentication and write access to the destination
+directory. Pin the server host key in `SFTP_KNOWN_HOSTS`; the workflow rejects
+unknown or changed host keys. The destination directory itself must exist; the
+workflow creates subdirectories as needed. This deploys only the static
+frontend; it does not deploy or restart the Fastify API. The production web
+host must route `/api`, `/auth`, and `/health` to the API, which is not currently
+configured by this project.
 
 ## Collector
 

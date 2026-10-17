@@ -34,44 +34,68 @@ jobs:
       - name: Build web app
         run: pnpm --filter @cheevomax/web build
 
-      - name: Upload web app over FTP
+      - name: Upload web app over SFTP
         env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_PORT: ${{ secrets.FTP_PORT }}
-          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          FTP_REMOTE_PATH: ${{ secrets.FTP_REMOTE_PATH }}
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_PORT: ${{ secrets.SFTP_PORT }}
+          SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
+          SFTP_PRIVATE_KEY: ${{ secrets.SFTP_PRIVATE_KEY }}
+          SFTP_KNOWN_HOSTS: ${{ secrets.SFTP_KNOWN_HOSTS }}
+          SFTP_REMOTE_PATH: ${{ secrets.SFTP_REMOTE_PATH }}
         run: |
           set -eu
 
-          : "${FTP_HOST:?Set the FTP_HOST repository secret}"
-          : "${FTP_USERNAME:?Set the FTP_USERNAME repository secret}"
-          : "${FTP_PASSWORD:?Set the FTP_PASSWORD repository secret}"
-          : "${FTP_REMOTE_PATH:?Set the FTP_REMOTE_PATH repository secret}"
-          FTP_PORT="${FTP_PORT:-21}"
+          : "${SFTP_HOST:?Set the SFTP_HOST repository secret}"
+          : "${SFTP_USERNAME:?Set the SFTP_USERNAME repository secret}"
+          : "${SFTP_PRIVATE_KEY:?Set the SFTP_PRIVATE_KEY repository secret}"
+          : "${SFTP_KNOWN_HOSTS:?Set the SFTP_KNOWN_HOSTS repository secret}"
+          : "${SFTP_REMOTE_PATH:?Set the SFTP_REMOTE_PATH repository secret}"
+          SFTP_PORT="${SFTP_PORT:-22}"
 
-          if ! printf '%s' "$FTP_PORT" | grep -Eq '^[0-9]+$' ||
-             [ "$FTP_PORT" -lt 1 ] || [ "$FTP_PORT" -gt 65535 ]; then
-            echo "FTP_PORT must be an integer from 1 to 65535" >&2
+          if ! printf '%s' "$SFTP_PORT" | grep -Eq '^[0-9]+$' ||
+             [ "$SFTP_PORT" -lt 1 ] || [ "$SFTP_PORT" -gt 65535 ]; then
+            echo "SFTP_PORT must be an integer from 1 to 65535" >&2
             exit 1
           fi
-          if ! printf '%s' "$FTP_REMOTE_PATH" | grep -Eq '^[A-Za-z0-9_./-]+$' ||
-             [ "$FTP_REMOTE_PATH" = "/" ] ||
-             printf '%s' "$FTP_REMOTE_PATH" | grep -Eq '(^|/)\.\.(/|$)'; then
-            echo "FTP_REMOTE_PATH must be a non-root path without spaces or '..' segments" >&2
+          if ! printf '%s' "$SFTP_REMOTE_PATH" | grep -Eq '^[A-Za-z0-9_./-]+$' ||
+             [ "$SFTP_REMOTE_PATH" = "/" ] ||
+             printf '%s' "$SFTP_REMOTE_PATH" | grep -Eq '(^|/)\.\.(/|$)'; then
+            echo "SFTP_REMOTE_PATH must be a non-root path without spaces or '..' segments" >&2
             exit 1
           fi
 
-          find apps/web/dist -type f -print0 |
-            while IFS= read -r -d '' file; do
-              relative_path="${file#apps/web/dist/}"
-              echo "Uploading $relative_path"
-              curl --fail --silent --show-error \
-                --ftp-create-dirs \
-                --ftp-skip-pasv-ip \
-                --connect-timeout 20 \
-                --max-time 120 \
-                --user "$FTP_USERNAME:$FTP_PASSWORD" \
-                --upload-file "$file" \
-                "ftp://$FTP_HOST:$FTP_PORT$FTP_REMOTE_PATH/$relative_path"
+          install -d -m 700 "$RUNNER_TEMP/sftp"
+          trap 'rm -f "$RUNNER_TEMP/sftp/deploy_key" "$RUNNER_TEMP/sftp/known_hosts" "$RUNNER_TEMP/sftp/batch"' EXIT
+          printf '%s\n' "$SFTP_PRIVATE_KEY" > "$RUNNER_TEMP/sftp/deploy_key"
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$RUNNER_TEMP/sftp/known_hosts"
+          chmod 600 "$RUNNER_TEMP/sftp/deploy_key" "$RUNNER_TEMP/sftp/known_hosts"
+
+          batch="$RUNNER_TEMP/sftp/batch"
+          printf -- '-mkdir %s\n' "$SFTP_REMOTE_PATH" > "$batch"
+          find apps/web/dist -mindepth 1 -type d -print | sort |
+            while IFS= read -r directory; do
+              relative_path="${directory#apps/web/dist/}"
+              if ! printf '%s' "$relative_path" | grep -Eq '^[A-Za-z0-9_./-]+$'; then
+                echo "Unsupported character in build path: $relative_path" >&2
+                exit 1
+              fi
+              printf -- '-mkdir %s/%s\n' "$SFTP_REMOTE_PATH" "$relative_path" >> "$batch"
             done
+          find apps/web/dist -type f -print | sort |
+            while IFS= read -r file; do
+              relative_path="${file#apps/web/dist/}"
+              if ! printf '%s' "$relative_path" | grep -Eq '^[A-Za-z0-9_./-]+$'; then
+                echo "Unsupported character in build path: $relative_path" >&2
+                exit 1
+              fi
+              printf 'put %s %s/%s\n' "$file" "$SFTP_REMOTE_PATH" "$relative_path" >> "$batch"
+            done
+
+          sftp -b "$batch" \
+            -i "$RUNNER_TEMP/sftp/deploy_key" \
+            -P "$SFTP_PORT" \
+            -oBatchMode=yes \
+            -oStrictHostKeyChecking=yes \
+            -oUserKnownHostsFile="$RUNNER_TEMP/sftp/known_hosts" \
+            -oConnectTimeout=20 \
+            "$SFTP_USERNAME@$SFTP_HOST"
