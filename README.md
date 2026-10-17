@@ -109,6 +109,8 @@ updating `tmp/restart.txt`.
    Do not set `PORT` manually; Passenger supplies it.
    Enter the database password directly in cPanel; do not put it in the
    repository or send it in chat.
+   In production, HTTP requests are redirected to HTTPS using
+   `PUBLIC_API_URL`; local development is not redirected.
 4. Save the app, then use cPanel Terminal. Activate the Node environment using
    the command shown on the Node.js App page, `cd` to the application root, and
    run:

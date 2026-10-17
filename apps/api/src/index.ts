@@ -19,8 +19,19 @@ async function main(): Promise<void> {
   }
 
   const deps = await buildDeps();
-  const app = Fastify({ logger: true });
+  const app = Fastify({ logger: true, trustProxy: true });
   app.addHook('onClose', async () => closeDb(deps.db));
+  if (process.env.NODE_ENV === 'production') {
+    app.addHook('onRequest', async (request, reply) => {
+      if (request.protocol === 'https') return;
+
+      const target = new URL(config.PUBLIC_API_URL);
+      const requestedUrl = new URL(request.url, 'http://localhost');
+      target.pathname = requestedUrl.pathname;
+      target.search = requestedUrl.search;
+      return reply.redirect(target.toString(), 301);
+    });
+  }
 
   await app.register(cookie);
 
