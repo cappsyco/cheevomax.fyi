@@ -34,14 +34,14 @@ jobs:
       - name: Build web app
         run: pnpm --filter @cheevomax/web build
 
-      - name: Upload web app over SFTP
+      - name: Upload application over SFTP
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_PORT: ${{ secrets.SFTP_PORT }}
           SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
           SFTP_PRIVATE_KEY: ${{ secrets.SFTP_PRIVATE_KEY }}
           SFTP_KNOWN_HOSTS: ${{ secrets.SFTP_KNOWN_HOSTS }}
-          SFTP_REMOTE_PATH: ${{ secrets.SFTP_REMOTE_PATH }}
+          SFTP_APP_REMOTE_PATH: ${{ secrets.SFTP_APP_REMOTE_PATH }}
         run: |
           set -eu
 
@@ -49,7 +49,7 @@ jobs:
           : "${SFTP_USERNAME:?Set the SFTP_USERNAME repository secret}"
           : "${SFTP_PRIVATE_KEY:?Set the SFTP_PRIVATE_KEY repository secret}"
           : "${SFTP_KNOWN_HOSTS:?Set the SFTP_KNOWN_HOSTS repository secret}"
-          : "${SFTP_REMOTE_PATH:?Set the SFTP_REMOTE_PATH repository secret}"
+          : "${SFTP_APP_REMOTE_PATH:?Set the SFTP_APP_REMOTE_PATH repository secret}"
           SFTP_PORT="${SFTP_PORT:-22}"
 
           if ! printf '%s' "$SFTP_PORT" | grep -Eq '^[0-9]+$' ||
@@ -57,38 +57,58 @@ jobs:
             echo "SFTP_PORT must be an integer from 1 to 65535" >&2
             exit 1
           fi
-          if ! printf '%s' "$SFTP_REMOTE_PATH" | grep -Eq '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$' ||
-             printf '%s' "$SFTP_REMOTE_PATH" | grep -Eq '(^|/)\.\.(/|$)'; then
-            echo "SFTP_REMOTE_PATH must be a relative path without spaces or '..' segments" >&2
+          if ! printf '%s' "$SFTP_APP_REMOTE_PATH" | grep -Eq '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$' ||
+             printf '%s' "$SFTP_APP_REMOTE_PATH" | grep -Eq '(^|/)\.\.(/|$)'; then
+            echo "SFTP_APP_REMOTE_PATH must be a relative path without spaces or '..' segments" >&2
             exit 1
           fi
 
           install -d -m 700 "$RUNNER_TEMP/sftp"
-          trap 'rm -f "$RUNNER_TEMP/sftp/deploy_key" "$RUNNER_TEMP/sftp/known_hosts" "$RUNNER_TEMP/sftp/batch"' EXIT
+          trap 'rm -f "$RUNNER_TEMP/sftp/deploy_key" "$RUNNER_TEMP/sftp/known_hosts" "$RUNNER_TEMP/sftp/batch" "$RUNNER_TEMP/sftp/files" "$RUNNER_TEMP/sftp/directories" "$RUNNER_TEMP/sftp/restart.txt"' EXIT
           printf '%s\n' "$SFTP_PRIVATE_KEY" > "$RUNNER_TEMP/sftp/deploy_key"
           printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$RUNNER_TEMP/sftp/known_hosts"
           chmod 600 "$RUNNER_TEMP/sftp/deploy_key" "$RUNNER_TEMP/sftp/known_hosts"
 
-          batch="$RUNNER_TEMP/sftp/batch"
-          : > "$batch"
-          find apps/web/dist -mindepth 1 -type d -print | sort |
-            while IFS= read -r directory; do
-              relative_path="${directory#apps/web/dist/}"
-              if ! printf '%s' "$relative_path" | grep -Eq '^[A-Za-z0-9_./-]+$'; then
-                echo "Unsupported character in build path: $relative_path" >&2
-                exit 1
-              fi
-              printf -- '-mkdir %s/%s\n' "$SFTP_REMOTE_PATH" "$relative_path" >> "$batch"
-            done
-          find apps/web/dist -type f -print | sort |
+          files="$RUNNER_TEMP/sftp/files"
+          git ls-files |
             while IFS= read -r file; do
-              relative_path="${file#apps/web/dist/}"
-              if ! printf '%s' "$relative_path" | grep -Eq '^[A-Za-z0-9_./-]+$'; then
-                echo "Unsupported character in build path: $relative_path" >&2
+              case "$file" in
+                package.json|pnpm-lock.yaml|pnpm-workspace.yaml|tsconfig.base.json|server.mjs|apps/*/package.json|apps/*/tsconfig.json|packages/*/package.json|packages/*/tsconfig.json|apps/api/src/*|packages/shared/src/*|packages/shared/drizzle/*|packages/shared/drizzle/meta/*)
+                  printf '%s\n' "$file"
+                  ;;
+              esac
+            done > "$files"
+          find apps/web/dist -type f -print >> "$files"
+          sort -u "$files" -o "$files"
+
+          directories="$RUNNER_TEMP/sftp/directories"
+          {
+            printf '%s\n' "$SFTP_APP_REMOTE_PATH" "$SFTP_APP_REMOTE_PATH/tmp"
+            while IFS= read -r file; do
+              directory=$(dirname "$file")
+              while [ "$directory" != "." ]; do
+                printf '%s/%s\n' "$SFTP_APP_REMOTE_PATH" "$directory"
+                directory=$(dirname "$directory")
+              done
+            done < "$files"
+          } | sort -u > "$directories"
+
+          batch="$RUNNER_TEMP/sftp/batch"
+          while IFS= read -r directory; do
+            printf -- '-mkdir %s\n' "$directory" >> "$batch"
+          done < "$directories"
+          while IFS= read -r file; do
+            case "$file" in
+              *[!A-Za-z0-9_./-]*)
+                echo "Unsupported character in deployment path: $file" >&2
                 exit 1
-              fi
-              printf 'put %s %s/%s\n' "$file" "$SFTP_REMOTE_PATH" "$relative_path" >> "$batch"
-            done
+                ;;
+            esac
+            printf 'put %s %s/%s\n' "$file" "$SFTP_APP_REMOTE_PATH" "$file" >> "$batch"
+          done < "$files"
+
+          printf '%s\n' "$(date -u +%Y%m%d%H%M%S)" > "$RUNNER_TEMP/sftp/restart.txt"
+          printf 'put %s %s/tmp/restart.txt\n' "$RUNNER_TEMP/sftp/restart.txt" "$SFTP_APP_REMOTE_PATH" >> "$batch"
 
           sftp -b "$batch" \
             -i "$RUNNER_TEMP/sftp/deploy_key" \

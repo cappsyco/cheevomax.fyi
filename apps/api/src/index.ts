@@ -1,6 +1,9 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
-import { config } from '@cheevomax/shared';
+import fastifyStatic from '@fastify/static';
+import { config, repoRoot } from '@cheevomax/shared';
 import { buildDeps } from './deps';
 import { registerAuthRoutes } from './routes/auth';
 import { registerMeRoutes } from './routes/me';
@@ -19,6 +22,14 @@ async function main(): Promise<void> {
   const app = Fastify({ logger: true });
 
   await app.register(cookie);
+
+  const webDist = resolve(repoRoot(), 'apps/web/dist');
+  if (existsSync(webDist)) {
+    await app.register(fastifyStatic, { root: webDist });
+    app.get('/', async (_request, reply) => reply.sendFile('index.html'));
+  } else if (process.env.NODE_ENV === 'production') {
+    throw new Error(`Production web build not found at ${webDist}`);
+  }
 
   app.get('/health', async () => ({ ok: true }));
 

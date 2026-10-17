@@ -63,32 +63,63 @@ Notes:
   collector has confirmed have no achievements are excluded from the library.
   Run `pnpm prune-games` to classify existing no-achievement games and drop their
   stored library rows.
-- Production static serving of the built web app from the API is not wired up yet.
-
 ## Deployment
 
-`.forgejo/workflows/deploy.yml` builds `apps/web` and uploads its `dist/` files
-over SFTP whenever a commit is pushed to `main` (or when manually started).
-It runs on a Forgejo Actions runner tagged `Main`. Configure these repository
-secrets in Forgejo before enabling deployments:
+`.forgejo/workflows/deploy.yml` builds the web app and uploads the web build and
+API source over SFTP on pushes to `main` (or manual runs on `main`). The
+Fastify API serves the built frontend, so configure the cPanel Node app to own
+the domain root. Configure these Forgejo repository secrets:
 
 - `SFTP_HOST` — SSH/SFTP server hostname
-- `SFTP_PORT` — port number (optional; defaults to `22`)
+- `SFTP_PORT` — SSH/SFTP port (optional; defaults to `22`)
 - `SFTP_USERNAME` — SFTP account name
 - `SFTP_PRIVATE_KEY` — private key for that account, including its header/footer lines
 - `SFTP_KNOWN_HOSTS` — pinned SSH host-key line(s) for the server
-- `SFTP_REMOTE_PATH` — destination directory relative to the SFTP account's starting directory
+- `SFTP_APP_REMOTE_PATH` — application root relative to the SFTP account's starting directory
 
-The SFTP account needs SSH-key authentication and write access to the destination
-directory, which must already exist. SFTP paths are relative to the account's
-starting directory; do not use the server's filesystem path with a leading `/`.
-For example, a cPanel account may use `domains/cheevomax.fyi/public_html`, but
-confirm the actual path by checking the SFTP account's starting directory and
-listing its contents. Pin the server host key in `SFTP_KNOWN_HOSTS`; the workflow
-rejects unknown or changed host keys. The workflow creates subdirectories as
-needed. This deploys only the static frontend; it does not deploy or restart
-the Fastify API. The production web host must route `/api`, `/auth`, and
-`/health` to the API, which is not currently configured by this project.
+The application-root directory must already exist and be writable by the
+SFTP account. Paths are relative to the account's starting directory, not
+absolute server paths. The workflow restarts the cPanel Passenger app by
+updating `tmp/restart.txt`.
+
+### One-time cPanel setup
+
+1. In cPanel **Setup Node.js App**, select Node.js 22, set the application URL
+   to the `cheevomax.fyi` domain at the root URI (`/`), set the application root
+   to the server directory deployed by `SFTP_APP_REMOTE_PATH`, and set the
+   startup file to `server.mjs`. Keep the application root outside the public
+   document root if possible.
+2. Add these environment variables in the Node.js App settings:
+   - `NODE_ENV=production`
+   - `SESSION_SECRET` — generate a private random value of at least 16 characters
+   - `STEAM_API_KEY` — your Valve Web API key
+   - `DB_PATH` — an absolute, writable path outside the deployed application,
+     e.g. `/home/CPANEL_USER/cheevomax-data/cheevomax.db`
+   - `WEB_ORIGIN=https://cheevomax.fyi`
+   - `PUBLIC_API_URL=https://cheevomax.fyi`
+   Do not set `PORT` manually; Passenger supplies it.
+3. Save the app, then use cPanel Terminal. Activate the Node environment using
+   the command shown on the Node.js App page, `cd` to the application root, and
+   run:
+
+   ```sh
+   corepack enable
+   corepack prepare pnpm@9.15.9 --activate
+   pnpm install --prod --frozen-lockfile
+   ```
+
+   This installs native dependencies on the hosting server. Do not upload local
+   `node_modules` from the runner. If cPanel cannot run Corepack/pnpm, use a
+   Node environment with pnpm available or contact Krystal support before
+   substituting npm; this repository uses pnpm workspace dependencies.
+4. Restart the Node.js application in cPanel. Confirm
+   `https://cheevomax.fyi/health` returns `{"ok":true}` and the homepage shows
+   the Cheevomax login screen when logged out.
+
+After the first setup, workflow deployments upload code/build files and trigger
+Passenger to restart. If a future change modifies package manifests or
+`pnpm-lock.yaml`, run `pnpm install --prod --frozen-lockfile` again in the
+application root before or after that deployment.
 
 ## Collector
 

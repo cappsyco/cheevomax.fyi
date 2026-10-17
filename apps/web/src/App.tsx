@@ -144,8 +144,26 @@ export function App() {
 
   if (me === undefined) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
-        Loading…
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 px-6 text-slate-100">
+        {error ? (
+          <div className="max-w-lg rounded-lg border border-red-800 bg-slate-900 p-6 text-center">
+            <h1 className="text-lg font-semibold">Could not reach the Cheevomax API</h1>
+            <p className="mt-2 text-sm text-slate-300">
+              The API request did not return the expected response. Check that
+              the production API is running and that the web server routes
+              <code className="mx-1 text-slate-100">/api</code> to it.
+            </p>
+            <p className="mt-3 break-words text-xs text-red-300">{error}</p>
+            <button
+              onClick={() => window.location.reload()}
+              className="mt-5 rounded-md bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div className="text-slate-400">Loading…</div>
+        )}
       </div>
     );
   }
