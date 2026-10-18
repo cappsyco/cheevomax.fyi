@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import {
   enqueueGames,
   achievementStats,
@@ -7,10 +7,13 @@ import {
   games,
   librarySyncJobs,
   SteamHttpError,
+  type CommunityAchievement,
+  type CommunityClient,
   type StoreClient,
   userAchievements,
   userGameProgress,
   type Db,
+  type SteamAchievementSchema,
   type SteamClient,
 } from '@cheevomax/shared';
 
@@ -160,11 +163,88 @@ export async function startLibrarySync(
   return toProgress(rows[0]);
 }
 
+/**
+ * In-flight batch per job, keyed by jobId. A second `/next` for the same job
+ * (second tab, or the auto-resume racing a click) awaits the same promise
+ * instead of processing the same Steam batch twice.
+ */
+const inFlightAdvances = new Map<string, Promise<SyncProgress | null>>();
+
 /** Process the next bounded batch of a user's achievement sync job. */
 export async function advanceLibrarySync(
   db: Db,
   steam: SteamClient,
   store: StoreClient,
+  community: CommunityClient,
+  userId: number,
+  jobId: string,
+  batchSize: number,
+): Promise<SyncProgress | null> {
+  const existing = inFlightAdvances.get(jobId);
+  if (existing) return existing;
+  const run = advanceLibrarySyncJob(db, steam, store, community, userId, jobId, batchSize);
+  inFlightAdvances.set(jobId, run);
+  try {
+    return await run;
+  } finally {
+    inFlightAdvances.delete(jobId);
+  }
+}
+
+/**
+ * GetSchemaForGame omits descriptions for hidden achievements (D11); the
+ * community stats page includes them. Merge them into the schema once the DB
+ * is missing any (new game, or Steam grew new hidden achievements) — skipped
+ * entirely when every hidden description is already stored.
+ */
+async function mergeHiddenDescriptions(
+  db: Db,
+  community: CommunityClient,
+  appid: number,
+  schema: SteamAchievementSchema[],
+): Promise<SteamAchievementSchema[]> {
+  if (!schema.some((a) => a.hidden)) return schema;
+
+  const [stored] = await db
+    .select({
+      total: count(),
+      missing: sql<number>`coalesce(sum(case when ${achievementStats.description} is null then 1 else 0 end), 0)`,
+    })
+    .from(achievementStats)
+    .where(
+      and(
+        eq(achievementStats.appid, appid),
+        eq(achievementStats.hidden, 1),
+      ),
+    );
+  const schemaHidden = schema.filter((a) => a.hidden).length;
+  if (Number(stored?.total ?? 0) >= schemaHidden && Number(stored?.missing ?? 0) === 0) {
+    return schema;
+  }
+
+  let fromCommunity: CommunityAchievement[];
+  try {
+    fromCommunity = await community.getAchievements(appid);
+  } catch (error) {
+    console.warn(`[sync] Failed to fetch community achievements for app ${appid}`, error);
+    return schema;
+  }
+
+  const byName = new Map(fromCommunity.map((c) => [c.apiName, c]));
+  return schema.map((a) => {
+    if (!a.hidden || a.description != null) return a;
+    const communityAchievement = byName.get(a.apiName);
+    return communityAchievement?.description
+      ? { ...a, description: communityAchievement.description }
+      : a;
+  });
+}
+
+async function advanceLibrarySyncJob(
+  db: Db,
+  steam: SteamClient,
+  store: StoreClient,
+  community: CommunityClient,
   userId: number,
   jobId: string,
   batchSize: number,
@@ -214,13 +294,14 @@ export async function advanceLibrarySync(
       continue;
     }
 
-    let schema: Awaited<ReturnType<SteamClient['getSchemaForGame']>> = [];
+    let schema: SteamAchievementSchema[] = [];
     try {
       schema = await steam.getSchemaForGame(appid);
     } catch (error) {
       // Keep successful completion data even when Steam's schema endpoint fails.
       console.warn(`[sync] Failed to fetch achievement schema for app ${appid}`, error);
     }
+    schema = await mergeHiddenDescriptions(db, community, appid, schema);
 
     let headerImage: string | null = null;
     try {
@@ -331,7 +412,7 @@ export async function advanceLibrarySync(
   const updatedAt = Date.now();
   const complete = processed >= job.total;
   try {
-    await db.update(librarySyncJobs)
+    const result = await db.update(librarySyncJobs)
       .set({
         processed,
         withAchievements,
@@ -344,8 +425,24 @@ export async function advanceLibrarySync(
         and(
           eq(librarySyncJobs.jobId, jobId),
           eq(librarySyncJobs.userId, userId),
+          // Optimistic lock: only apply our counters if the job still sits
+          // where we found it. A concurrent advance (other Passenger process)
+          // wins; our data writes are idempotent upserts, so overlap is safe.
+          eq(librarySyncJobs.processed, job.processed),
         ),
       );
+    if (result[0].affectedRows === 0) {
+      const fresh = await db.select()
+        .from(librarySyncJobs)
+        .where(
+          and(
+            eq(librarySyncJobs.jobId, jobId),
+            eq(librarySyncJobs.userId, userId),
+          ),
+        )
+        .limit(1);
+      if (fresh[0]) return toProgress(fresh[0]);
+    }
   } catch (error) {
     console.error(`[sync] Failed to persist progress for job ${jobId}`, error);
   }

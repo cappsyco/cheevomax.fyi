@@ -73,7 +73,7 @@ jobs:
           git ls-files |
             while IFS= read -r file; do
               case "$file" in
-                .npmrc|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|tsconfig.base.json|server.mjs|apps/*/package.json|apps/*/tsconfig.json|packages/*/package.json|packages/*/tsconfig.json|apps/api/src/*|apps/collector/src/*|packages/shared/src/*|packages/shared/drizzle-mysql/*|packages/shared/drizzle-mysql/meta/*)
+                .npmrc|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|tsconfig.base.json|server.mjs|collector.mjs|apps/*/package.json|apps/*/tsconfig.json|packages/*/package.json|packages/*/tsconfig.json|apps/api/src/*|apps/collector/src/*|packages/shared/src/*|packages/shared/drizzle-mysql/*|packages/shared/drizzle-mysql/meta/*)
                   printf '%s\n' "$file"
                   ;;
               esac

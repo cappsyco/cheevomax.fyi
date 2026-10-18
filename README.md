@@ -151,18 +151,24 @@ web API; library sync only imports the user's games and unlock state. The
 deployment workflow uploads the collector source so it can run as a cPanel
 cron job.
 
-In cPanel **Cron Jobs**, schedule a tick every 10 minutes. Use the Node
-environment activation command shown on the **Setup Node.js App** page, then
-run the collector from the application root. Ensure the cron process receives
-the same `MYSQL_*`, `STEAM_API_KEY`, `TICK_BUDGET`, and
-`COLLECTOR_LOCK_PATH` values as the API; cPanel's Node app environment
-variables are not necessarily inherited by cron. A private `.env` in the
-application root is also read by the app and collector (keep it out of version
-control and restrict its permissions):
+In cPanel **Cron Jobs**, schedule a tick every 10 minutes. The repository root
+ships `collector.mjs`, which boots the collector the same way `server.mjs`
+boots the API, so cron only needs the application's Node binary — no pnpm or
+npx on the host:
 
 ```sh
-cd /home/CPANEL_USER/nodejs/cheevomax && npx --yes pnpm@9.15.9 --filter @cheevomax/collector tick
+cd /home/CPANEL_USER/nodejs/cheevomax && ~/nodevenv/nodejs/CPANEL_APP/22/bin/node collector.mjs tick >> collector.log 2>&1
 ```
+
+Use the Node environment activation command shown on the **Setup Node.js App**
+page if the binary path differs. Ensure the cron process receives the same
+`MYSQL_*`, `STEAM_API_KEY`, `TICK_BUDGET`, and `COLLECTOR_LOCK_PATH` values as
+the API; cPanel's Node app environment variables are not necessarily inherited
+by cron. A private `.env` in the application root is also read by the app and
+collector (keep it out of version control and restrict its permissions).
+Maintenance commands use the same entry point, e.g.
+`node collector.mjs rescore`. The lock file makes overlapping ticks safe, so a
+long run simply skips the next cron invocation.
 
 The tick crawls due games within `TICK_BUDGET`, fetching schema on the first
 successful crawl and rescoring the corpus. The API's `user_achievements` table

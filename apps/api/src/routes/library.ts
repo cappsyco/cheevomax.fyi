@@ -90,6 +90,7 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
         deps.db,
         deps.steam,
         deps.store,
+        deps.community,
         user.id,
         request.params.jobId,
         config.LIBRARY_SYNC_BATCH_SIZE,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchLibrary,
   fetchCurrentLibrarySync,
@@ -69,13 +69,68 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
+  // Refs keep the sync loop reachable from the mount effect without making it
+  // re-run when progress changes, and guarantee a single loop per tab.
+  const syncProgressRef = useRef<SyncResult | null>(null);
+  const syncRunningRef = useRef(false);
+  syncProgressRef.current = syncProgress;
+
+  // Refreshing aborts in-flight fetches; their rejections are expected noise.
+  // Without this guard React renders the error banner one last time on the
+  // dying page (while the new one boots) — a red flash on every refresh.
+  const unloadingRef = useRef(false);
+  useEffect(() => {
+    const onPageHide = () => { unloadingRef.current = true; };
+    const onPageShow = () => { unloadingRef.current = false; };
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, []);
+
+  const showError = useCallback((e: unknown) => {
+    if (!unloadingRef.current) setError((e as Error).message);
+  }, []);
+
   const loadLibrary = useCallback(async () => {
     try {
       setLibrary(await fetchLibrary());
     } catch (e) {
-      setError((e as Error).message);
+      showError(e);
     }
-  }, []);
+  }, [showError]);
+
+  /**
+   * Drive a library sync job to completion, one batch per request. `start`
+   * resumes a known job; otherwise the most recent incomplete job (if any) is
+   * resumed, or a new one is created. Safe to call from the mount effect and
+   * the button: the running-ref ensures a single loop per tab.
+   */
+  const runSync = useCallback(async (start?: SyncResult | null) => {
+    if (syncRunningRef.current) return;
+    syncRunningRef.current = true;
+    setSyncing(true);
+    setError(null);
+    try {
+      const resume = start ?? syncProgressRef.current;
+      let progress = resume && !resume.complete ? resume : await syncLibrary();
+      setSyncProgress(progress);
+      syncProgressRef.current = progress;
+      while (!progress.complete) {
+        progress = await advanceLibrarySync(progress.jobId);
+        setSyncProgress(progress);
+        syncProgressRef.current = progress;
+      }
+      await loadLibrary();
+    } catch (e) {
+      showError(e);
+    } finally {
+      syncRunningRef.current = false;
+      setSyncing(false);
+    }
+  }, [loadLibrary, showError]);
 
   useEffect(() => {
     fetchMe()
@@ -87,10 +142,16 @@ export function App() {
             loadLibrary(),
           ]);
           setSyncProgress(currentSync);
+          syncProgressRef.current = currentSync;
+          // A job left incomplete by a refresh or closed tab picks up
+          // automatically; the server-side job row is the source of truth.
+          if (currentSync && !currentSync.complete) {
+            void runSync(currentSync);
+          }
         }
       })
-      .catch((e) => setError((e as Error).message));
-  }, [loadLibrary]);
+      .catch(showError);
+  }, [loadLibrary, runSync, showError]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -142,25 +203,9 @@ export function App() {
     setView(null);
   }, []);
 
-  const handleSync = useCallback(async () => {
-    setSyncing(true);
-    setError(null);
-    try {
-      let progress = syncProgress && !syncProgress.complete
-        ? syncProgress
-        : await syncLibrary();
-      setSyncProgress(progress);
-      while (!progress.complete) {
-        progress = await advanceLibrarySync(progress.jobId);
-        setSyncProgress(progress);
-      }
-      await loadLibrary();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSyncing(false);
-    }
-  }, [loadLibrary, syncProgress]);
+  const handleSync = useCallback(() => {
+    void runSync();
+  }, [runSync]);
 
   const handleLogout = useCallback(async () => {
     await logout();
