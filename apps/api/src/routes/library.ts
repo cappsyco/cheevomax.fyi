@@ -1,6 +1,16 @@
 import type { FastifyInstance } from 'fastify';
-import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
-import { config, games, userGameProgress } from '@cheevomax/shared';
+import { and, desc, eq, gt, isNull, max, or, sql } from 'drizzle-orm';
+import {
+  achievementStats,
+  config,
+  DEFAULT_TIERS,
+  DIFFICULTY_TIERS,
+  games,
+  tierForScore,
+  userAchievements,
+  userGameProgress,
+  type DifficultyTier,
+} from '@cheevomax/shared';
 import {
   advanceLibrarySync,
   getCurrentLibrarySync,
@@ -15,6 +25,32 @@ function legacyHeaderUrl(appid: number): string {
 
 function headerUrl(appid: number, stored: string | null): string {
   return stored && stored.length > 0 ? stored : legacyHeaderUrl(appid);
+}
+
+type PlayedFilter = 'never' | 'played' | 'all';
+
+function parsePlayedFilter(raw: unknown): PlayedFilter {
+  return raw === 'never' || raw === 'played' ? raw : 'all';
+}
+
+function matchesPlayedFilter(filter: PlayedFilter, playtimeMinutes: number): boolean {
+  if (filter === 'never') return playtimeMinutes <= 0;
+  if (filter === 'played') return playtimeMinutes > 0;
+  return true;
+}
+
+function tierSum(tier: DifficultyTier) {
+  const idx = DEFAULT_TIERS.findIndex((b) => b.tier === tier);
+  const band = DEFAULT_TIERS[idx];
+  if (!band) return sql<number>`0`;
+  const nextMin = DEFAULT_TIERS[idx + 1]?.min;
+  if (idx === 0 && nextMin != null) {
+    return sql<number>`sum(case when ${achievementStats.finalDifficulty} is not null and ${achievementStats.finalDifficulty} < ${nextMin} then 1 else 0 end)`;
+  }
+  if (nextMin == null) {
+    return sql<number>`sum(case when ${achievementStats.finalDifficulty} >= ${band.min} then 1 else 0 end)`;
+  }
+  return sql<number>`sum(case when ${achievementStats.finalDifficulty} >= ${band.min} and ${achievementStats.finalDifficulty} < ${nextMin} then 1 else 0 end)`;
 }
 
 export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
@@ -57,6 +93,165 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
             : null,
         lastSynced: r.lastSynced,
       })),
+    });
+  });
+
+  app.get('/api/library/next-100', async (request, reply) => {
+    const user = await requireUser(deps, request, reply);
+    if (!user) return;
+
+    const filter = parsePlayedFilter((request.query as { played?: string }).played);
+
+    const [libRows, lockedAgg] = await Promise.all([
+      deps.db
+        .select({
+          appid: userGameProgress.appid,
+          name: games.name,
+          headerImage: games.headerImage,
+          iconUrl: games.iconUrl,
+          playtimeMinutes: userGameProgress.playtimeMinutes,
+          unlockedCount: userGameProgress.unlockedCount,
+          totalCount: userGameProgress.totalCount,
+        })
+        .from(userGameProgress)
+        .leftJoin(games, eq(games.appid, userGameProgress.appid))
+        .where(
+          and(
+            eq(userGameProgress.userId, user.id),
+            or(isNull(games.totalAchievements), gt(games.totalAchievements, 0)),
+          ),
+        ),
+      deps.db
+        .select({
+          appid: userAchievements.appid,
+          remaining: sql<number>`count(*)`,
+          scored: sql<number>`sum(case when ${achievementStats.finalDifficulty} is not null then 1 else 0 end)`,
+          totalDifficulty: sql<number>`coalesce(sum(${achievementStats.finalDifficulty}), 0)`,
+          maxScore: max(achievementStats.finalDifficulty),
+          unobtainable: sql<number>`coalesce(sum(case when ${achievementStats.unobtainableFlag} = 1 then 1 else 0 end), 0)`,
+          bronze: tierSum('Bronze'),
+          silver: tierSum('Silver'),
+          gold: tierSum('Gold'),
+          diamond: tierSum('Diamond'),
+        })
+        .from(userAchievements)
+        .leftJoin(
+          achievementStats,
+          and(
+            eq(achievementStats.appid, userAchievements.appid),
+            eq(achievementStats.achievementApiName, userAchievements.achievementApiName),
+          ),
+        )
+        .where(and(eq(userAchievements.userId, user.id), eq(userAchievements.unlocked, 0)))
+        .groupBy(userAchievements.appid),
+    ]);
+
+    const libByAppid = new Map(libRows.map((r) => [r.appid, r]));
+
+    const gamesOut: Array<{
+      appid: number;
+      name: string;
+      headerUrl: string;
+      iconUrl: string | null;
+      playtimeMinutes: number;
+      unlockedCount: number;
+      totalCount: number;
+      completionPct: number | null;
+      remaining: number;
+      unscoredRemaining: number;
+      totalDifficulty: number;
+      hardestTier: DifficultyTier;
+      tiers: Record<string, number>;
+    }> = [];
+    const unscoredOut: Array<{
+      appid: number;
+      name: string;
+      headerUrl: string;
+      playtimeMinutes: number;
+      unlockedCount: number;
+      totalCount: number;
+      completionPct: number | null;
+      remaining: number;
+    }> = [];
+    let unobtainableHidden = 0;
+
+    for (const row of lockedAgg) {
+      const lib = libByAppid.get(row.appid);
+      if (!lib) continue;
+      const playtime = lib.playtimeMinutes ?? 0;
+      if (!matchesPlayedFilter(filter, playtime)) continue;
+
+      const remaining = Number(row.remaining);
+      const scored = Number(row.scored);
+      const unobtainable = Number(row.unobtainable);
+      const base = {
+        appid: row.appid,
+        name: lib.name ?? `App ${row.appid}`,
+        headerUrl: headerUrl(row.appid, lib.headerImage),
+        iconUrl: lib.iconUrl ?? null,
+        playtimeMinutes: playtime,
+        unlockedCount: lib.unlockedCount ?? 0,
+        totalCount: lib.totalCount ?? 0,
+        completionPct:
+          lib.totalCount && lib.totalCount > 0
+            ? Math.round(((lib.unlockedCount ?? 0) / lib.totalCount) * 100)
+            : null,
+        remaining,
+      };
+
+      if (unobtainable > 0) {
+        unobtainableHidden += 1;
+        continue;
+      }
+      if (scored === 0) {
+        unscoredOut.push(base);
+        continue;
+      }
+
+      gamesOut.push({
+        ...base,
+        unscoredRemaining: remaining - scored,
+        totalDifficulty: Number(row.totalDifficulty),
+        hardestTier: tierForScore(Number(row.maxScore ?? 0)),
+        tiers: {
+          Bronze: Number(row.bronze),
+          Silver: Number(row.silver),
+          Gold: Number(row.gold),
+          Diamond: Number(row.diamond),
+        },
+      });
+    }
+
+    const gateRank = (g: { hardestTier: DifficultyTier }): number =>
+      DIFFICULTY_TIERS.indexOf(g.hardestTier);
+    gamesOut.sort(
+      (a, b) =>
+        gateRank(a) - gateRank(b) ||
+        a.totalDifficulty - b.totalDifficulty ||
+        a.remaining - b.remaining ||
+        (b.completionPct ?? -1) - (a.completionPct ?? -1) ||
+        a.name.localeCompare(b.name),
+    );
+    unscoredOut.sort((a, b) => a.name.localeCompare(b.name));
+
+    const lockedAppids = new Set(lockedAgg.map((r) => r.appid));
+    let completedCount = 0;
+    for (const lib of libRows) {
+      const playtime = lib.playtimeMinutes ?? 0;
+      if (!matchesPlayedFilter(filter, playtime)) continue;
+      if (lockedAppids.has(lib.appid)) continue;
+      if ((lib.totalCount ?? 0) > 0 && (lib.unlockedCount ?? 0) >= (lib.totalCount ?? 0)) {
+        completedCount += 1;
+      }
+    }
+
+    reply.send({
+      filter,
+      count: gamesOut.length,
+      games: gamesOut,
+      unscoredGames: unscoredOut,
+      completedCount,
+      unobtainableHidden,
     });
   });
 

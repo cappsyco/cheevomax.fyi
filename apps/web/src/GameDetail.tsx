@@ -108,9 +108,11 @@ function AchievementRow({ a }: { a: AchievementDetail }) {
 export function GameDetail({
   appid,
   onBack,
+  backLabel,
 }: {
   appid: number;
   onBack: () => void;
+  backLabel: string;
 }) {
   const [data, setData] = useState<GameAchievements | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -156,7 +158,7 @@ export function GameDetail({
         }}
         className="mb-4 inline-block rounded-md border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
       >
-        ← Back to library
+        ← {backLabel}
       </a>
 
       {error && (

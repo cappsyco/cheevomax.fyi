@@ -58,6 +58,51 @@ export async function fetchLibrary(): Promise<Library> {
   return json<Library>(await fetch('/api/library'));
 }
 
+export type PlayedFilter = 'never' | 'played' | 'all';
+
+export interface Next100Game {
+  appid: number;
+  name: string;
+  headerUrl: string;
+  iconUrl: string | null;
+  playtimeMinutes: number;
+  unlockedCount: number;
+  totalCount: number;
+  completionPct: number | null;
+  remaining: number;
+  unscoredRemaining: number;
+  totalDifficulty: number;
+  hardestTier: Tier;
+  tiers: Record<Tier, number>;
+}
+
+export interface Next100UnscoredGame {
+  appid: number;
+  name: string;
+  headerUrl: string;
+  iconUrl: string | null;
+  playtimeMinutes: number;
+  unlockedCount: number;
+  totalCount: number;
+  completionPct: number | null;
+  remaining: number;
+}
+
+export interface Next100Response {
+  filter: PlayedFilter;
+  count: number;
+  games: Next100Game[];
+  unscoredGames: Next100UnscoredGame[];
+  completedCount: number;
+  unobtainableHidden: number;
+}
+
+export async function fetchNext100(played: PlayedFilter): Promise<Next100Response> {
+  return json<Next100Response>(
+    await fetch(`/api/library/next-100?played=${encodeURIComponent(played)}`),
+  );
+}
+
 export type Tier = 'Bronze' | 'Silver' | 'Gold' | 'Diamond';
 
 export interface AchievementDetail {

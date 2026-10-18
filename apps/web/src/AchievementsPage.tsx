@@ -38,7 +38,7 @@ function TierBadge({ tier }: { tier: string | null }) {
   );
 }
 
-export function AchievementsPage({ onBack }: { onBack: () => void }) {
+export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; backLabel: string }) {
   const [data, setData] = useState<AllAchievement[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -81,7 +81,7 @@ export function AchievementsPage({ onBack }: { onBack: () => void }) {
         }}
         className="mb-4 inline-block rounded-md border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
       >
-        ← Back to library
+        ← {backLabel}
       </a>
 
       <h1 className="mb-4 text-2xl font-semibold">Your achievements</h1>

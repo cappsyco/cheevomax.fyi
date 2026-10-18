@@ -14,6 +14,7 @@ import {
 import { GameDetail } from './GameDetail';
 import { HeaderImage } from './HeaderImage';
 import { AchievementsPage } from './AchievementsPage';
+import { Next100Page } from './Next100Page';
 import { SearchInput } from './SearchInput';
 
 function formatPlaytime(minutes: number): string {
@@ -54,17 +55,39 @@ function appidFromLocation(): number | null {
   return Number.isInteger(appid) && appid > 0 ? appid : null;
 }
 
-function viewFromLocation(): 'all-achievements' | null {
+type PageView = 'all-achievements' | 'next-100';
+
+function viewFromLocation(): PageView | null {
   const params = new URLSearchParams(window.location.search);
   const v = params.get(VIEW_PARAM);
-  return v === 'all-achievements' ? 'all-achievements' : null;
+  return v === 'all-achievements' || v === 'next-100' ? v : null;
+}
+
+/**
+ * Every pushed history entry records what was on screen before it (`from`), so
+ * back links can name their actual destination: history.back() always returns
+ * to the previous entry, which is only "the library" when the entry came from
+ * it. Missing `from` (fresh/typed URL) means the fallback path lands on the
+ * library.
+ */
+function readFrom(): string | null {
+  const state = window.history.state as { from?: unknown } | null;
+  return typeof state?.from === 'string' ? state.from : null;
+}
+
+function backLabelFor(from: string | null): string {
+  if (from === 'game') return 'Back to game';
+  if (from === 'view:next-100') return 'Back to Next 100%';
+  if (from === 'view:all-achievements') return 'Back to your achievements';
+  return 'Back to library';
 }
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [library, setLibrary] = useState<Library | null>(null);
   const [selectedAppId, setSelectedAppId] = useState<number | null>(() => appidFromLocation());
-  const [view, setView] = useState<'all-achievements' | null>(() => viewFromLocation());
+  const [view, setView] = useState<PageView | null>(() => viewFromLocation());
+  const [from, setFrom] = useState<string | null>(() => readFrom());
   const [syncing, setSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState<SyncResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -158,19 +181,22 @@ export function App() {
     const onPopState = () => {
       setSelectedAppId(appidFromLocation());
       setView(viewFromLocation());
+      setFrom(readFrom());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const openGame = useCallback((appid: number) => {
+    const nextFrom = view === null ? 'library' : `view:${view}`;
     const params = new URLSearchParams(window.location.search);
     params.set(GAME_PARAM, String(appid));
     params.delete(VIEW_PARAM);
-    window.history.pushState({ cheevomaxGame: appid }, '', `${libraryUrl()}?${params.toString()}`);
+    window.history.pushState({ cheevomaxGame: appid, from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
     setView(null);
+    setFrom(nextFrom);
     setSelectedAppId(appid);
-  }, []);
+  }, [view]);
 
   const closeGame = useCallback(() => {
     const params = new URLSearchParams(window.location.search);
@@ -181,17 +207,24 @@ export function App() {
       return;
     }
     window.history.replaceState(null, '', q ? `${libraryUrl()}?${q}` : libraryUrl());
+    setFrom(null);
     setSelectedAppId(null);
   }, []);
 
   const openAllAchievements = useCallback(() => {
+    const nextFrom = selectedAppId !== null
+      ? 'game'
+      : view === null
+        ? 'library'
+        : `view:${view}`;
     const params = new URLSearchParams(window.location.search);
     params.set(VIEW_PARAM, 'all-achievements');
     params.delete(GAME_PARAM);
-    window.history.pushState({ view: 'all-achievements' }, '', `${libraryUrl()}?${params.toString()}`);
+    window.history.pushState({ view: 'all-achievements', from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
     setSelectedAppId(null);
+    setFrom(nextFrom);
     setView('all-achievements');
-  }, []);
+  }, [selectedAppId, view]);
 
   const closeAllAchievements = useCallback(() => {
     const params = new URLSearchParams(window.location.search);
@@ -201,6 +234,34 @@ export function App() {
       return;
     }
     window.history.replaceState(null, '', params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl());
+    setFrom(null);
+    setView(null);
+  }, []);
+
+  const openNext100 = useCallback(() => {
+    const nextFrom = selectedAppId !== null
+      ? 'game'
+      : view === null
+        ? 'library'
+        : `view:${view}`;
+    const params = new URLSearchParams(window.location.search);
+    params.set(VIEW_PARAM, 'next-100');
+    params.delete(GAME_PARAM);
+    window.history.pushState({ view: 'next-100', from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
+    setSelectedAppId(null);
+    setFrom(nextFrom);
+    setView('next-100');
+  }, [selectedAppId, view]);
+
+  const closeNext100 = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    params.delete(VIEW_PARAM);
+    if (window.history.state?.view === 'next-100') {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(null, '', params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl());
+    setFrom(null);
     setView(null);
   }, []);
 
@@ -216,6 +277,7 @@ export function App() {
     setSyncProgress(null);
     setSelectedAppId(null);
     setView(null);
+    setFrom(null);
   }, []);
 
   const filteredGames = useMemo(() => {
@@ -224,6 +286,8 @@ export function App() {
     if (!q) return library.games;
     return library.games.filter((g) => g.name.toLowerCase().includes(q));
   }, [library, query]);
+
+  const backLabel = backLabelFor(from);
 
   if (me === undefined) {
     return (
@@ -245,6 +309,12 @@ export function App() {
           <div className="font-semibold">{me.username ?? me.steamId}</div>
           <div className="text-xs text-slate-500">{me.steamId}</div>
         </div>
+        <button
+          onClick={openNext100}
+          className="rounded-md border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
+        >
+          Next 100%
+        </button>
         <button
           onClick={openAllAchievements}
           className="rounded-md border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
@@ -316,9 +386,15 @@ export function App() {
         )}
 
         {view === 'all-achievements' ? (
-          <AchievementsPage onBack={closeAllAchievements} />
+          <AchievementsPage onBack={closeAllAchievements} backLabel={backLabel} />
+        ) : view === 'next-100' ? (
+          <Next100Page
+            onBack={closeNext100}
+            onOpenGame={openGame}
+            backLabel={backLabel}
+          />
         ) : selectedAppId !== null ? (
-          <GameDetail appid={selectedAppId} onBack={closeGame} />
+          <GameDetail appid={selectedAppId} onBack={closeGame} backLabel={backLabel} />
         ) : !library || library.count === 0 ? (
           <div className="rounded-lg border border-slate-800 p-10 text-center text-slate-400">
             No library data yet. Click <span className="text-slate-200">Sync library</span> to

@@ -133,6 +133,7 @@ export async function startLibrarySync(
       appid: game.appid,
       name: game.name,
       playtimeMinutes: game.playtimeForever,
+      iconUrl: game.iconUrl,
     }));
 
   await db.delete(librarySyncJobs)
@@ -263,8 +264,12 @@ async function advanceLibrarySyncJob(
   if (!job) return null;
   if (job.complete === 1) return toProgress(job);
 
-  const targets: Array<{ appid: number; name: string | null; playtimeMinutes: number }> =
-    JSON.parse(job.targetAppids);
+  const targets: Array<{
+    appid: number;
+    name: string | null;
+    playtimeMinutes: number;
+    iconUrl?: string | null;
+  }> = JSON.parse(job.targetAppids);
   let processed = job.processed;
   let withAchievements = job.withAchievements;
   let unavailable = job.unavailable;
@@ -318,6 +323,7 @@ async function advanceLibrarySyncJob(
             appid,
             name: target.name,
             headerImage,
+            iconUrl: target.iconUrl ?? null,
             createdAt: Date.now(),
             updatedAt: Date.now(),
             totalAchievements: achievements.length,
@@ -328,6 +334,9 @@ async function advanceLibrarySyncJob(
               headerImage: headerImage
                 ? sql`values(${games.headerImage})`
                 : sql`${games.headerImage}`,
+              iconUrl: target.iconUrl
+                ? sql`values(${games.iconUrl})`
+                : sql`${games.iconUrl}`,
               totalAchievements: sql`greatest(coalesce(${games.totalAchievements}, 0), ${achievements.length})`,
               updatedAt: Date.now(),
             },
