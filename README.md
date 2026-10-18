@@ -41,6 +41,8 @@ pnpm stats            # summarise collected data
 
 Two processes: the API and the Vite dev server. The dev server proxies `/api`,
 `/auth` and `/health` to the API, so open the web app on **:5173**.
+The achievement list has its own `/achievements` URL and supports browser
+back/forward navigation like game detail views.
 
 ```bash
 # terminal 1
@@ -58,9 +60,16 @@ Notes:
 - Steam OpenID returns the browser to `PUBLIC_API_URL/auth/steam/return`; for
   local dev this is `http://localhost:3000`. Steam accepts `localhost` for dev;
   in production set `PUBLIC_API_URL` to the real `https://` URL.
-- Login → "Sync library" imports owned games (playtime) and, for the most-played
-  titles, per-achievement completion (capped by `LIBRARY_SYNC_LIMIT`). Games the
-  collector has confirmed have no achievements are excluded from the library.
+- Login → "Sync library" imports owned games (playtime) and fetches
+  per-achievement completion for every owned game not known to lack achievements.
+  It processes games in `LIBRARY_SYNC_BATCH_SIZE` batches (default `1`) and
+  shows progress while running; an unfinished job and its progress survive page
+  refreshes and can be resumed. Games the collector has confirmed have no
+  achievements are excluded. Library sync also pulls Steam's game achievement
+  schema for names, descriptions, and icons, plus the Store API's current
+  header-image URL (including hashed asset paths used by newer games). The
+  collector separately supplies global percentages and corpus difficulty
+  scores.
   Run `pnpm prune-games` to classify existing no-achievement games and drop their
   stored library rows.
 ## Deployment
@@ -136,4 +145,28 @@ untouched and the MySQL database starts with a fresh schema.
 
 ## Collector
 
-`apps/collector` snapshots global achievement percentages (signal S2). It is designed to run from cron on shared hosting: each invocation acquires a lock, crawls due games within a budget, reschedules them by volatility, and exits. See `docs/data_sources_and_signals.md` Section 6 for the build order.
+`apps/collector` snapshots global achievement percentages, fetches achievement
+names/descriptions/icons, and computes scores. It must run separately from the
+web API; library sync only imports the user's games and unlock state. The
+deployment workflow uploads the collector source so it can run as a cPanel
+cron job.
+
+In cPanel **Cron Jobs**, schedule a tick every 10 minutes. Use the Node
+environment activation command shown on the **Setup Node.js App** page, then
+run the collector from the application root. Ensure the cron process receives
+the same `MYSQL_*`, `STEAM_API_KEY`, `TICK_BUDGET`, and
+`COLLECTOR_LOCK_PATH` values as the API; cPanel's Node app environment
+variables are not necessarily inherited by cron. A private `.env` in the
+application root is also read by the app and collector (keep it out of version
+control and restrict its permissions):
+
+```sh
+cd /home/CPANEL_USER/nodejs/cheevomax && npx --yes pnpm@9.15.9 --filter @cheevomax/collector tick
+```
+
+The tick crawls due games within `TICK_BUDGET`, fetching schema on the first
+successful crawl and rescoring the corpus. The API's `user_achievements` table
+holds personal unlock state; `achievement_stats` holds names, descriptions,
+global percentages, and scores. A game appears fully populated only after the
+collector has crawled it successfully. See `docs/data_sources_and_signals.md`
+Section 6 for the collector design.

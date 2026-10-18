@@ -215,6 +215,10 @@ export class SteamClient {
     url.searchParams.set('appid', String(appid));
 
     const payload = await this.requestJson<PlayerAchievementsPayload>(url);
+    if (payload.playerstats?.success === false) {
+      const endpoint = `${this.options.baseUrl}/ISteamUserStats/GetPlayerAchievements/v1/`;
+      throw new SteamHttpError(400, endpoint, 'Steam could not return player achievements');
+    }
     const achievements = payload.playerstats?.achievements ?? [];
 
     return achievements

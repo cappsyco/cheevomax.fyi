@@ -39,6 +39,7 @@ async function main(): Promise<void> {
   if (existsSync(webDist)) {
     await app.register(fastifyStatic, { root: webDist });
     app.get('/', async (_request, reply) => reply.sendFile('index.html'));
+    app.get('/achievements', async (_request, reply) => reply.sendFile('index.html'));
   } else if (process.env.NODE_ENV === 'production') {
     throw new Error(`Production web build not found at ${webDist}`);
   }

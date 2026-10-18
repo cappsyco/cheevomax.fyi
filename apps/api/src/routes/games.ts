@@ -106,6 +106,42 @@ export function registerGamesRoutes(app: FastifyInstance, deps: Deps): void {
           unobtainable: r.unobtainable === 1,
         }),
       }));
+      const knownApiNames = new Set(achievements.map((a) => a.apiName));
+      const userOnlyRows = await deps.db
+        .select({
+          apiName: userAchievements.achievementApiName,
+          unlocked: userAchievements.unlocked,
+          unlockedAt: userAchievements.unlockedAt,
+        })
+        .from(userAchievements)
+        .where(
+          and(
+            eq(userAchievements.userId, user.id),
+            eq(userAchievements.appid, appid),
+          ),
+        );
+
+      for (const row of userOnlyRows) {
+        if (knownApiNames.has(row.apiName)) continue;
+        achievements.push({
+          apiName: row.apiName,
+          displayName: null,
+          description: null,
+          hidden: false,
+          icon: null,
+          globalPct: null,
+          tier: null,
+          finalDifficulty: null,
+          calibratedDifficulty: null,
+          priorDifficulty: null,
+          confidence: null,
+          nlpPrior: null,
+          nlpFlags: [],
+          unlocked: row.unlocked === 1,
+          unlockedAt: row.unlockedAt,
+          quickWin: false,
+        });
+      }
 
       const summary = { bronze: 0, silver: 0, gold: 0, diamond: 0, quickWins: 0, unlocked: 0 };
       for (const a of achievements) {

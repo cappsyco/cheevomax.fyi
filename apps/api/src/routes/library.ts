@@ -1,7 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
 import { config, games, userGameProgress } from '@cheevomax/shared';
-import { syncLibrary } from '../sync';
+import {
+  advanceLibrarySync,
+  getCurrentLibrarySync,
+  startLibrarySync,
+} from '../sync';
 import { requireUser } from './me';
 import type { Deps } from '../deps';
 
@@ -60,14 +64,41 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
     const user = await requireUser(deps, request, reply);
     if (!user) return;
 
-    const result = await syncLibrary(
+    const result = await startLibrarySync(
       deps.db,
       deps.steam,
       user.id,
       user.steamId,
-      config.LIBRARY_SYNC_LIMIT,
     );
 
     reply.send(result);
   });
+
+  app.get('/api/library/sync/current', async (request, reply) => {
+    const user = await requireUser(deps, request, reply);
+    if (!user) return;
+    reply.send(await getCurrentLibrarySync(deps.db, user.id));
+  });
+
+  app.post<{ Params: { jobId: string } }>(
+    '/api/library/sync/:jobId/next',
+    async (request, reply) => {
+      const user = await requireUser(deps, request, reply);
+      if (!user) return;
+
+      const progress = await advanceLibrarySync(
+        deps.db,
+        deps.steam,
+        deps.store,
+        user.id,
+        request.params.jobId,
+        config.LIBRARY_SYNC_BATCH_SIZE,
+      );
+      if (!progress) {
+        reply.code(404).send({ error: 'sync job not found or expired' });
+        return;
+      }
+      reply.send(progress);
+    },
+  );
 }

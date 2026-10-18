@@ -1,10 +1,17 @@
-import type { Db, SteamClient } from '@cheevomax/shared';
-import { config, openDb, SteamClient as SteamClientClass, TokenBucket } from '@cheevomax/shared';
+import type { Db, SteamClient, StoreClient } from '@cheevomax/shared';
+import {
+  config,
+  openDb,
+  SteamClient as SteamClientClass,
+  StoreClient as StoreClientClass,
+  TokenBucket,
+} from '@cheevomax/shared';
 import { createSession, type SessionManager } from './session';
 
 export interface Deps {
   db: Db;
   steam: SteamClient;
+  store: StoreClient;
   session: SessionManager;
 }
 
@@ -21,9 +28,14 @@ export async function buildDeps(): Promise<Deps> {
     timeoutMs: config.REQUEST_TIMEOUT_MS,
     bucket,
   });
+  const store = new StoreClientClass({
+    baseUrl: config.STEAM_STORE_API_BASE,
+    timeoutMs: config.REQUEST_TIMEOUT_MS,
+    bucket,
+  });
 
   const secure = config.WEB_ORIGIN.startsWith('https://');
   const session = createSession(config.SESSION_SECRET, config.SESSION_TTL_MS, secure);
 
-  return { db, steam, session };
+  return { db, steam, store, session };
 }

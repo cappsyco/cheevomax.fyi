@@ -74,7 +74,7 @@ export function AchievementsPage({ onBack }: { onBack: () => void }) {
   return (
     <div>
       <a
-        href={window.location.pathname}
+        href="/"
         onClick={(event) => {
           event.preventDefault();
           onBack();
@@ -83,6 +83,8 @@ export function AchievementsPage({ onBack }: { onBack: () => void }) {
       >
         ← Back to library
       </a>
+
+      <h1 className="mb-4 text-2xl font-semibold">Your achievements</h1>
 
       {error && (
         <div className="mb-4 rounded-md border border-red-800 bg-red-950/50 px-4 py-2 text-sm text-red-300">

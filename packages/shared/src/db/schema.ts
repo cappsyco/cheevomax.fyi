@@ -1,6 +1,7 @@
 import {
   mysqlTable,
   int,
+  mediumtext,
   text,
   double,
   varchar,
@@ -105,7 +106,7 @@ export const schemaSnapshots = mysqlTable(
     id: int('id').autoincrement().primaryKey(),
     appid: int('appid').notNull(),
     schemaVersion: varchar('schema_version', { length: 255 }),
-    rawJson: text('raw_json').notNull(),
+    rawJson: mediumtext('raw_json').notNull(),
     capturedAt: bigint('captured_at', { mode: 'number' }).notNull(),
   },
   (t) => [index('idx_schema_snapshots_game').on(t.appid, t.capturedAt)],
@@ -151,6 +152,22 @@ export const userAchievements = mysqlTable(
     uniqueIndex('uq_user_achievements').on(t.userId, t.appid, t.achievementApiName),
   ],
 );
+
+export const librarySyncJobs = mysqlTable('library_sync_jobs', {
+  jobId: varchar('job_id', { length: 36 }).primaryKey(),
+  userId: int('user_id').notNull().references(() => users.id),
+  steamId: varchar('steam_id', { length: 17 }).notNull(),
+  targetAppids: mediumtext('target_appids').notNull(),
+  owned: int('owned').notNull(),
+  total: int('total').notNull(),
+  processed: int('processed').notNull().default(0),
+  withAchievements: int('with_achievements').notNull().default(0),
+  unavailable: int('unavailable').notNull().default(0),
+  failed: int('failed').notNull().default(0),
+  skipped: int('skipped').notNull(),
+  complete: int('complete').notNull().default(0),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
 
 export const playtimeSnapshots = mysqlTable(
   'playtime_snapshots',

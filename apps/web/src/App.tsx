@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   fetchLibrary,
+  fetchCurrentLibrarySync,
   fetchMe,
   login,
   logout,
   syncLibrary,
+  advanceLibrarySync,
   type Library,
   type Me,
+  type SyncResult,
 } from './api';
 import { GameDetail } from './GameDetail';
 import { HeaderImage } from './HeaderImage';
@@ -36,34 +39,33 @@ function LoginScreen() {
 }
 
 const GAME_PARAM = 'game';
+const VIEW_PARAM = 'view';
 
-/** The library is always the path without any query string. */
 function libraryUrl(): string {
   return window.location.pathname;
 }
 
-/** Reads `?game=<appid>` from the current URL. */
 function appidFromLocation(): number | null {
-  const raw = new URLSearchParams(window.location.search).get(GAME_PARAM);
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get(GAME_PARAM);
   if (raw === null || raw === '') return null;
   const appid = Number(raw);
   return Number.isInteger(appid) && appid > 0 ? appid : null;
 }
 
-/** True when `game` is present in the query string but not a valid appid. */
-function invalidGameParam(): boolean {
+function viewFromLocation(): 'all-achievements' | null {
   const params = new URLSearchParams(window.location.search);
-  return params.has(GAME_PARAM) && appidFromLocation() === null;
+  const v = params.get(VIEW_PARAM);
+  return v === 'all-achievements' ? 'all-achievements' : null;
 }
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [library, setLibrary] = useState<Library | null>(null);
-  const [selectedAppId, setSelectedAppId] = useState<number | null>(() =>
-    appidFromLocation(),
-  );
-  const [showAchievements, setShowAchievements] = useState(false);
+  const [selectedAppId, setSelectedAppId] = useState<number | null>(() => appidFromLocation());
+  const [view, setView] = useState<'all-achievements' | null>(() => viewFromLocation());
   const [syncing, setSyncing] = useState(false);
+  const [syncProgress, setSyncProgress] = useState<SyncResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
@@ -79,60 +81,95 @@ export function App() {
     fetchMe()
       .then(async (user) => {
         setMe(user);
-        if (user) await loadLibrary();
+        if (user) {
+          const [currentSync] = await Promise.all([
+            fetchCurrentLibrarySync(),
+            loadLibrary(),
+          ]);
+          setSyncProgress(currentSync);
+        }
       })
       .catch((e) => setError((e as Error).message));
   }, [loadLibrary]);
 
-  // Keep the selected game in sync with browser back/forward, and drop an
-  // unusable ?game= value from the URL without adding a history entry.
   useEffect(() => {
-    const onPopState = () => setSelectedAppId(appidFromLocation());
+    const onPopState = () => {
+      setSelectedAppId(appidFromLocation());
+      setView(viewFromLocation());
+    };
     window.addEventListener('popstate', onPopState);
-    if (invalidGameParam()) {
-      window.history.replaceState(null, '', libraryUrl());
-    }
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const openGame = useCallback((appid: number) => {
-    window.history.pushState({ cheevomaxGame: appid }, '', `?${GAME_PARAM}=${appid}`);
+    const params = new URLSearchParams(window.location.search);
+    params.set(GAME_PARAM, String(appid));
+    params.delete(VIEW_PARAM);
+    window.history.pushState({ cheevomaxGame: appid }, '', `${libraryUrl()}?${params.toString()}`);
+    setView(null);
     setSelectedAppId(appid);
-    setShowAchievements(false);
   }, []);
 
   const closeGame = useCallback(() => {
-    // If we pushed this game entry ourselves, going back returns to the
-    // library and fires `popstate`, which clears the selection. On a direct
-    // deep link we own no earlier entry, so replace instead of leaving the site.
+    const params = new URLSearchParams(window.location.search);
+    params.delete(GAME_PARAM);
+    const q = params.toString();
     if (window.history.state?.cheevomaxGame) {
       window.history.back();
       return;
     }
-    window.history.replaceState(null, '', libraryUrl());
+    window.history.replaceState(null, '', q ? `${libraryUrl()}?${q}` : libraryUrl());
     setSelectedAppId(null);
+  }, []);
+
+  const openAllAchievements = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    params.set(VIEW_PARAM, 'all-achievements');
+    params.delete(GAME_PARAM);
+    window.history.pushState({ view: 'all-achievements' }, '', `${libraryUrl()}?${params.toString()}`);
+    setSelectedAppId(null);
+    setView('all-achievements');
+  }, []);
+
+  const closeAllAchievements = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    params.delete(VIEW_PARAM);
+    if (window.history.state?.view === 'all-achievements') {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(null, '', params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl());
+    setView(null);
   }, []);
 
   const handleSync = useCallback(async () => {
     setSyncing(true);
     setError(null);
     try {
-      await syncLibrary();
+      let progress = syncProgress && !syncProgress.complete
+        ? syncProgress
+        : await syncLibrary();
+      setSyncProgress(progress);
+      while (!progress.complete) {
+        progress = await advanceLibrarySync(progress.jobId);
+        setSyncProgress(progress);
+      }
       await loadLibrary();
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setSyncing(false);
     }
-  }, [loadLibrary]);
+  }, [loadLibrary, syncProgress]);
 
   const handleLogout = useCallback(async () => {
     await logout();
     window.history.replaceState(null, '', libraryUrl());
     setMe(null);
     setLibrary(null);
+    setSyncProgress(null);
     setSelectedAppId(null);
-    setShowAchievements(false);
+    setView(null);
   }, []);
 
   const filteredGames = useMemo(() => {
@@ -144,26 +181,8 @@ export function App() {
 
   if (me === undefined) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 px-6 text-slate-100">
-        {error ? (
-          <div className="max-w-lg rounded-lg border border-red-800 bg-slate-900 p-6 text-center">
-            <h1 className="text-lg font-semibold">Could not reach the Cheevomax API</h1>
-            <p className="mt-2 text-sm text-slate-300">
-              The API request did not return the expected response. Check that
-              the production API is running and that the web server routes
-              <code className="mx-1 text-slate-100">/api</code> to it.
-            </p>
-            <p className="mt-3 break-words text-xs text-red-300">{error}</p>
-            <button
-              onClick={() => window.location.reload()}
-              className="mt-5 rounded-md bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500"
-            >
-              Try again
-            </button>
-          </div>
-        ) : (
-          <div className="text-slate-400">Loading…</div>
-        )}
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
+        Loading…
       </div>
     );
   }
@@ -180,20 +199,22 @@ export function App() {
           <div className="font-semibold">{me.username ?? me.steamId}</div>
           <div className="text-xs text-slate-500">{me.steamId}</div>
         </div>
-        {selectedAppId === null && (
-          <button
-            onClick={() => setShowAchievements(true)}
-            className="rounded-md border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
-          >
-            Achievement list
-          </button>
-        )}
+        <button
+          onClick={openAllAchievements}
+          className="rounded-md border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
+        >
+          Your achievements
+        </button>
         <button
           onClick={handleSync}
           disabled={syncing}
           className="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500 disabled:opacity-50"
         >
-          {syncing ? 'Syncing…' : 'Sync library'}
+          {syncing
+            ? 'Syncing…'
+            : syncProgress && !syncProgress.complete
+              ? 'Resume sync'
+              : 'Sync library'}
         </button>
         <button
           onClick={handleLogout}
@@ -209,11 +230,49 @@ export function App() {
             {error}
           </div>
         )}
+        {syncProgress && (
+          <div className="mb-5 rounded-md border border-slate-800 bg-slate-900 px-4 py-3">
+            <div className="mb-2 flex justify-between gap-4 text-sm">
+              <span>
+                {syncProgress.complete
+                  ? `Sync complete: ${syncProgress.withAchievements} games with achievements`
+                  : `Library sync: ${syncProgress.processed} of ${syncProgress.total} games`}
+              </span>
+              <span className="text-slate-400">
+                {syncProgress.total === 0
+                  ? '100%'
+                  : `${Math.floor((syncProgress.processed / syncProgress.total) * 100)}%`}
+              </span>
+            </div>
+            <div
+              className="h-2 overflow-hidden rounded bg-slate-800"
+              role="progressbar"
+              aria-label="Library sync progress"
+              aria-valuemin={0}
+              aria-valuemax={syncProgress.total}
+              aria-valuenow={syncProgress.processed}
+            >
+              <div
+                className="h-full bg-sky-500 transition-[width]"
+                style={{
+                  width: `${syncProgress.total === 0
+                    ? 100
+                    : (syncProgress.processed / syncProgress.total) * 100}%`,
+                }}
+              />
+            </div>
+            {syncProgress.complete && (syncProgress.failed > 0 || syncProgress.unavailable > 0) && (
+              <p className="mt-2 text-xs text-slate-400">
+                {syncProgress.unavailable} unavailable; {syncProgress.failed} failed.
+              </p>
+            )}
+          </div>
+        )}
 
-        {selectedAppId !== null ? (
+        {view === 'all-achievements' ? (
+          <AchievementsPage onBack={closeAllAchievements} />
+        ) : selectedAppId !== null ? (
           <GameDetail appid={selectedAppId} onBack={closeGame} />
-        ) : showAchievements ? (
-          <AchievementsPage onBack={() => setShowAchievements(false)} />
         ) : !library || library.count === 0 ? (
           <div className="rounded-lg border border-slate-800 p-10 text-center text-slate-400">
             No library data yet. Click <span className="text-slate-200">Sync library</span> to
@@ -243,8 +302,6 @@ export function App() {
                     <a
                       href={`?${GAME_PARAM}=${game.appid}`}
                       onClick={(event) => {
-                        // Same-origin navigation, but switch views without a
-                        // full reload; middle-click still opens a new tab.
                         event.preventDefault();
                         openGame(game.appid);
                       }}

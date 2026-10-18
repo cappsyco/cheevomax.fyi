@@ -21,9 +21,15 @@ export interface Library {
 }
 
 export interface SyncResult {
+  jobId: string;
   owned: number;
+  total: number;
+  processed: number;
   withAchievements: number;
+  unavailable: number;
+  failed: number;
   skipped: number;
+  complete: boolean;
 }
 
 async function json<T>(response: Response): Promise<T> {
@@ -82,10 +88,6 @@ export interface GameAchievements {
   achievements: AchievementDetail[];
 }
 
-export async function fetchGameAchievements(appid: number): Promise<GameAchievements> {
-  return json<GameAchievements>(await fetch(`/api/games/${appid}/achievements`));
-}
-
 export interface AllAchievement {
   appid: number;
   gameName: string;
@@ -93,23 +95,47 @@ export interface AllAchievement {
   apiName: string;
   displayName: string | null;
   description: string | null;
+  hidden: boolean;
   icon: string | null;
   globalPct: number | null;
   tier: Tier | null;
   finalDifficulty: number | null;
+  calibratedDifficulty: number | null;
+  priorDifficulty: number | null;
+  confidence: number | null;
+  nlpPrior: number | null;
+  nlpFlags: string[];
+  unlockedAt: number | null;
+  quickWin: boolean;
 }
 
-export interface AllAchievements {
+export interface AllAchievementsResponse {
   count: number;
   achievements: AllAchievement[];
 }
 
-export async function fetchAllAchievements(): Promise<AllAchievements> {
-  return json<AllAchievements>(await fetch('/api/achievements/all'));
+export async function fetchGameAchievements(appid: number): Promise<GameAchievements> {
+  return json<GameAchievements>(await fetch(`/api/games/${appid}/achievements`));
+}
+
+export async function fetchAllAchievements(): Promise<AllAchievementsResponse> {
+  return json<AllAchievementsResponse>(await fetch('/api/achievements/all'));
 }
 
 export async function syncLibrary(): Promise<SyncResult> {
   return json<SyncResult>(await fetch('/api/library/sync', { method: 'POST' }));
+}
+
+export async function fetchCurrentLibrarySync(): Promise<SyncResult | null> {
+  return json<SyncResult | null>(await fetch('/api/library/sync/current'));
+}
+
+export async function advanceLibrarySync(jobId: string): Promise<SyncResult> {
+  return json<SyncResult>(
+    await fetch(`/api/library/sync/${encodeURIComponent(jobId)}/next`, {
+      method: 'POST',
+    }),
+  );
 }
 
 export async function logout(): Promise<void> {

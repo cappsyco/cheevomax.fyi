@@ -1,0 +1,1 @@
+ALTER TABLE `schema_snapshots` MODIFY COLUMN `raw_json` mediumtext NOT NULL;
