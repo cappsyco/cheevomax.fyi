@@ -9,6 +9,9 @@ import {
   computeCorpusDifficultyScores,
   computeNudge,
   computePriorDifficulty,
+  estimateGameDeflation,
+  medianLogPct,
+  reanchorPct,
   tierForScore,
 } from '@cheevomax/shared';
 import { loadOwnerLows } from './owners';
@@ -65,7 +68,10 @@ function clamp100(v: number): number {
  * Recompute the global (corpus-anchored) difficulty score for every achievement
  * we have data for and persist it to achievement_stats.
  *
- * `final_difficulty` = corpus percentile anchor + a small S6 NLP nudge.
+ * `final_difficulty` = participation-reanchored corpus percentile anchor + a
+ * small S6 NLP nudge. Games whose whole percentage distribution sits below
+ * corpus norms (e.g. achievements added long after release) get a bounded
+ * upward re-anchor before ranking; see `estimateGameDeflation` (S7).
  * `prior_difficulty` is the corpus-independent Layer-1 prior (S6), used as the
  * fallback when no corpus data exists (e.g. a game the user does not own).
  *
@@ -88,17 +94,37 @@ export async function rescoreCorpus(db: Db): Promise<RescoreResult> {
     appid: number;
     apiName: string;
     globalPct: number;
+    pctAdjusted: number;
+    deflation: number;
     conditionalRarity: number;
     gate: number;
     nlpPrior: number | null;
     hasDescription: boolean;
   }
+
+  // Participation re-anchor (S7/v3): estimate each game's deflation factor
+  // from its distribution shape, then rank the corpus on adjusted percentages.
+  const gameTypicalLogs = [...byGame.values()].map((list) =>
+    medianLogPct(list.map((r) => r.globalPct)),
+  );
+  gameTypicalLogs.sort((a, b) => a - b);
+  const corpusTypicalLogMedian =
+    gameTypicalLogs.length % 2 === 1
+      ? gameTypicalLogs[Math.floor(gameTypicalLogs.length / 2)]!
+      : (gameTypicalLogs[gameTypicalLogs.length / 2 - 1]! +
+          gameTypicalLogs[gameTypicalLogs.length / 2]!) /
+        2;
+
   const prepared: Prepared[] = [];
   for (const [appid, list] of byGame) {
     const cr = computeConditionalRarity(
       list.map((r) => ({ apiName: r.achievementApiName, pct: r.globalPct })),
     );
     const gate = cr[0]?.gate ?? 0;
+    const deflation = estimateGameDeflation(
+      list.map((r) => r.globalPct),
+      corpusTypicalLogMedian,
+    );
     const byName = new Map(list.map((r) => [r.achievementApiName, r]));
     for (const c of cr) {
       const src = byName.get(c.apiName);
@@ -106,6 +132,8 @@ export async function rescoreCorpus(db: Db): Promise<RescoreResult> {
         appid,
         apiName: c.apiName,
         globalPct: c.pct,
+        pctAdjusted: reanchorPct(c.pct, deflation),
+        deflation,
         conditionalRarity: c.conditionalRarity,
         gate,
         nlpPrior: src?.nlpPrior ?? null,
@@ -114,11 +142,12 @@ export async function rescoreCorpus(db: Db): Promise<RescoreResult> {
     }
   }
 
-  // Corpus-anchored difficulty: rank among ALL achievements crawled.
+  // Corpus-anchored difficulty: rank among ALL achievements crawled, using
+  // participation-adjusted percentages.
   const difficulty = computeCorpusDifficultyScores(
     prepared.map((p) => ({
       key: `${p.appid}:${p.apiName}`,
-      globalPct: p.globalPct,
+      globalPct: p.pctAdjusted,
     })),
   );
 
@@ -138,11 +167,13 @@ export async function rescoreCorpus(db: Db): Promise<RescoreResult> {
       const evidence = JSON.stringify({
         gate: p.gate,
         globalPct: p.globalPct,
+        pctAdjusted: Number(p.pctAdjusted.toFixed(3)),
+        deflation: Number(p.deflation.toFixed(4)),
         conditionalRarity: Number(p.conditionalRarity.toFixed(4)),
         ownerLow,
         nlpPrior: p.nlpPrior,
         nudge: Number(nudge.toFixed(2)),
-        anchor: 'corpus_distribution',
+        anchor: 'corpus_distribution_reanchored',
         corpusSize: prepared.length,
         tier: tierForScore(finalDifficulty),
       });

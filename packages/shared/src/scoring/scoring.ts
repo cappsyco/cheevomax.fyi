@@ -1,4 +1,4 @@
-export const SCORING_VERSION = '2026-10-17-v2';
+export const SCORING_VERSION = '2026-10-18-v3';
 
 /**
  * Maximum magnitude (in score points) that the S6 NLP prior can nudge a score
@@ -101,6 +101,69 @@ export function computeCorpusDifficultyScores(
   }
 
   return scores;
+}
+
+/**
+ * Participation re-anchor (v3).
+ *
+ * Raw global_pct conflates two things: how hard an achievement is to earn,
+ * and how many owners ever played the game in its achievement-bearing era.
+ * Games that added achievements long after release (e.g. Gone Home) have
+ * their whole percentage distribution deflated by the same participation
+ * factor, which a pure corpus-percentile anchor reads as "this game is hard".
+ *
+ * The correction estimates a per-game deflation factor from the SHAPE of the
+ * game's distribution: participation multiplies every percentage, so it shows
+ * up as a location shift in log space. The game's median log percentage is
+ * compared against the corpus-typical game median; the ratio (shrunk toward
+ * 1.0 by sample size, and floored so uplift is bounded) is the deflation
+ * factor. Adjusted percentages are then `min(100, pct / deflation)`.
+ *
+ * Because the transform is monotone per game, within-game ordering and spreads
+ * are preserved — only the game's level re-anchors. Genuinely hardcore games
+ * (VVVVV) share this shape with participation-deflated games, so the estimate
+ * is deliberately bounded and shrunk rather than trusted blindly.
+ */
+export const REANCHOR_MAX_UPLIFT = 2.5;
+export const REANCHOR_MIN_FACTOR = 1 / REANCHOR_MAX_UPLIFT;
+const REANCHOR_SMOOTHING = 0.5;
+const REANCHOR_SHRINK_HALF = 12;
+const REANCHOR_MIN_ACHIEVEMENTS = 3;
+
+function median(sorted: number[]): number {
+  const n = sorted.length;
+  if (n === 0) return 0;
+  const mid = Math.floor(n / 2);
+  return n % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/** Median of log10(pct + smoothing) for one game's achievement percentages. */
+export function medianLogPct(pcts: number[]): number {
+  const logs = pcts.map((p) => Math.log10(Math.max(0, p) + REANCHOR_SMOOTHING));
+  logs.sort((a, b) => a - b);
+  return median(logs);
+}
+
+/**
+ * Estimate a game's deflation factor (<1 = percentages sit below corpus
+ * norms, as if few owners ever played). Returns exactly 1 for games with
+ * fewer than `REANCHOR_MIN_ACHIEVEMENTS` percentages — too noisy to judge.
+ */
+export function estimateGameDeflation(
+  pcts: number[],
+  corpusTypicalLogMedian: number,
+): number {
+  if (pcts.length < REANCHOR_MIN_ACHIEVEMENTS) return 1;
+  const raw = 10 ** (medianLogPct(pcts) - corpusTypicalLogMedian);
+  // Shrink toward 1.0 by sample size: few achievements = weak evidence.
+  const lambda = pcts.length / (pcts.length + REANCHOR_SHRINK_HALF);
+  const shrunk = raw ** lambda;
+  return Math.max(REANCHOR_MIN_FACTOR, Math.min(1, shrunk));
+}
+
+/** Apply the deflation correction to one achievement's percentage. */
+export function reanchorPct(pct: number, deflation: number): number {
+  return Math.min(100, pct / deflation);
 }
 
 /**
