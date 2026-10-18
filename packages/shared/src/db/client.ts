@@ -30,8 +30,15 @@ export async function openDb(): Promise<Db> {
   try {
     await migrate(db, { migrationsFolder });
   } catch (error) {
-    await pool.end();
-    throw error;
+    // A migration failure (e.g. __drizzle_migrations desynced from the real
+    // schema) must not take the whole app down: every endpoint 503s and the
+    // site becomes undebuggable. Serve with the current schema instead and
+    // make the drift impossible to miss in the logs.
+    console.error(
+      '[db] Migrations failed — continuing with the current schema. ' +
+        'Compare __drizzle_migrations with packages/shared/drizzle-mysql/ to repair.',
+      error,
+    );
   }
   return db;
 }
