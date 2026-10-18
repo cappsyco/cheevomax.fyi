@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchAllAchievements, type AllAchievement } from './api';
-import { HeaderImage } from './HeaderImage';
+import { SearchInput } from './SearchInput';
 
 const TIERS = ['Bronze', 'Silver', 'Gold', 'Diamond'] as const;
 
@@ -110,11 +110,10 @@ export function AchievementsPage({ onBack }: { onBack: () => void }) {
                 </button>
               ))}
             </div>
-            <input
+            <SearchInput
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={setQuery}
               placeholder="Search achievements…"
-              className="ml-auto w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm placeholder:text-slate-500 sm:w-64"
             />
           </div>
 
@@ -131,24 +130,16 @@ export function AchievementsPage({ onBack }: { onBack: () => void }) {
               <table className="min-w-full divide-y divide-slate-800 text-sm">
                 <thead>
                   <tr>
-                    <th className="px-3 py-2 text-left font-medium text-slate-400">Game</th>
                     <th className="px-3 py-2 text-left font-medium text-slate-400">Achievement</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-400">Game</th>
                     <th className="px-3 py-2 text-left font-medium text-slate-400">Tier</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-400">Final</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-400">CM Score</th>
                     <th className="px-3 py-2 text-left font-medium text-slate-400">Global %</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
                   {filtered.map((a, idx) => (
                     <tr key={`${a.appid}-${a.apiName}-${idx}`} className="hover:bg-slate-900/50">
-                      <td className="px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <HeaderImage src={a.headerUrl} alt="" className="h-8 w-12 rounded" />
-                          <span className="truncate max-w-[200px]" title={a.gameName}>
-                            {a.gameName}
-                          </span>
-                        </div>
-                      </td>
                       <td className="px-3 py-2">
                         <div className="flex items-center gap-2">
                           {a.icon ? (
@@ -163,6 +154,11 @@ export function AchievementsPage({ onBack }: { onBack: () => void }) {
                             )}
                           </div>
                         </div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className="truncate max-w-[200px] block" title={a.gameName}>
+                          {a.gameName}
+                        </span>
                       </td>
                       <td className="px-3 py-2">
                         <TierBadge tier={a.tier} />

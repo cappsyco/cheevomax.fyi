@@ -14,6 +14,7 @@ import {
 import { GameDetail } from './GameDetail';
 import { HeaderImage } from './HeaderImage';
 import { AchievementsPage } from './AchievementsPage';
+import { SearchInput } from './SearchInput';
 
 function formatPlaytime(minutes: number): string {
   if (minutes <= 0) return 'never played';
@@ -329,11 +330,10 @@ export function App() {
               <div className="text-sm text-slate-500">
                 {filteredGames.length} of {library.count} game{library.count === 1 ? '' : 's'}
               </div>
-              <input
+              <SearchInput
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={setQuery}
                 placeholder="Search your library…"
-                className="ml-auto w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm placeholder:text-slate-500 sm:w-64"
               />
             </div>
             {filteredGames.length === 0 ? (
