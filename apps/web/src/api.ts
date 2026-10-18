@@ -34,7 +34,16 @@ export interface SyncResult {
 
 async function json<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    throw new Error(`${response.status} ${response.statusText}`);
+    let detail = '';
+    try {
+      const body = (await response.json()) as { message?: unknown };
+      if (typeof body.message === 'string' && body.message.length > 0) {
+        detail = `: ${body.message}`;
+      }
+    } catch {
+      // Non-JSON error body (e.g. proxy-generated page); ignore.
+    }
+    throw new Error(`${response.status} ${response.statusText}${detail}`);
   }
   return (await response.json()) as T;
 }

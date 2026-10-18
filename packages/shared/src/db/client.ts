@@ -20,6 +20,10 @@ export async function openDb(): Promise<Db> {
     waitForConnections: true,
     connectionLimit: 5,
     charset: 'utf8mb4',
+    // Shared hosts kill idle MySQL connections aggressively; TCP keep-alive
+    // stops the pool from handing out sockets the server has already closed.
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10_000,
   });
 
   const db = drizzle(pool, { schema, mode: 'default' });

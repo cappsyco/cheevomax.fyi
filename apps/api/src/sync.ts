@@ -201,6 +201,7 @@ export async function advanceLibrarySync(
         await removeUserGame(db, userId, appid);
       } else {
         failed += 1;
+        console.warn(`[sync] Failed to fetch player achievements for app ${appid}`, error);
       }
       processed += 1;
       continue;
@@ -229,92 +230,99 @@ export async function advanceLibrarySync(
     }
 
     const unlocked = achievements.filter((achievement) => achievement.achieved).length;
-    await db.transaction(async (tx) => {
-      await tx.insert(games)
-        .values({
-          appid,
-          name: target.name,
-          headerImage,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          totalAchievements: achievements.length,
-        })
-        .onDuplicateKeyUpdate({
-          set: {
-            name: sql`coalesce(${games.name}, ${target.name})`,
-            headerImage: headerImage
-              ? sql`values(${games.headerImage})`
-              : sql`${games.headerImage}`,
-            totalAchievements: sql`greatest(coalesce(${games.totalAchievements}, 0), ${achievements.length})`,
+    try {
+      await db.transaction(async (tx) => {
+        await tx.insert(games)
+          .values({
+            appid,
+            name: target.name,
+            headerImage,
+            createdAt: Date.now(),
             updatedAt: Date.now(),
-          },
-        });
+            totalAchievements: achievements.length,
+          })
+          .onDuplicateKeyUpdate({
+            set: {
+              name: sql`coalesce(${games.name}, ${target.name})`,
+              headerImage: headerImage
+                ? sql`values(${games.headerImage})`
+                : sql`${games.headerImage}`,
+              totalAchievements: sql`greatest(coalesce(${games.totalAchievements}, 0), ${achievements.length})`,
+              updatedAt: Date.now(),
+            },
+          });
 
-      await tx.insert(userGameProgress)
-        .values({
-          userId,
-          appid,
-          playtimeMinutes: target.playtimeMinutes,
-          unlockedCount: unlocked,
-          totalCount: achievements.length,
-          lastSynced: Date.now(),
-        })
-        .onDuplicateKeyUpdate({
-          set: {
+        await tx.insert(userGameProgress)
+          .values({
+            userId,
+            appid,
             playtimeMinutes: target.playtimeMinutes,
             unlockedCount: unlocked,
             totalCount: achievements.length,
             lastSynced: Date.now(),
-          },
-        });
-
-      for (const achievement of achievements) {
-        await tx.insert(userAchievements)
-          .values({
-            userId,
-            appid,
-            achievementApiName: achievement.apiName,
-            unlocked: achievement.achieved ? 1 : 0,
-            unlockedAt: achievement.unlockTime,
           })
           .onDuplicateKeyUpdate({
             set: {
-              unlocked: achievement.achieved ? 1 : 0,
-              unlockedAt: achievement.unlockTime,
+              playtimeMinutes: target.playtimeMinutes,
+              unlockedCount: unlocked,
+              totalCount: achievements.length,
+              lastSynced: Date.now(),
             },
           });
-      }
 
-      for (const achievement of schema) {
-        const nlp = classifyAchievement(achievement.displayName, achievement.description);
-        await tx.insert(achievementStats)
-          .values({
-            appid,
-            achievementApiName: achievement.apiName,
-            displayName: achievement.displayName,
-            description: achievement.description,
-            hidden: achievement.hidden ? 1 : 0,
-            icon: achievement.icon,
-            icongray: achievement.icongray,
-            nlpDifficultyPrior: nlp.prior,
-            nlpFlags: JSON.stringify(nlp.flags),
-            lastUpdated: Date.now(),
-          })
-          .onDuplicateKeyUpdate({
-            set: {
+        for (const achievement of achievements) {
+          await tx.insert(userAchievements)
+            .values({
+              userId,
+              appid,
+              achievementApiName: achievement.apiName,
+              unlocked: achievement.achieved ? 1 : 0,
+              unlockedAt: achievement.unlockTime,
+            })
+            .onDuplicateKeyUpdate({
+              set: {
+                unlocked: achievement.achieved ? 1 : 0,
+                unlockedAt: achievement.unlockTime,
+              },
+            });
+        }
+
+        for (const achievement of schema) {
+          const nlp = classifyAchievement(achievement.displayName, achievement.description);
+          await tx.insert(achievementStats)
+            .values({
+              appid,
+              achievementApiName: achievement.apiName,
               displayName: achievement.displayName,
-              description: sql`coalesce(${achievement.description}, ${achievementStats.description})`,
+              description: achievement.description,
               hidden: achievement.hidden ? 1 : 0,
               icon: achievement.icon,
               icongray: achievement.icongray,
               nlpDifficultyPrior: nlp.prior,
               nlpFlags: JSON.stringify(nlp.flags),
               lastUpdated: Date.now(),
-            },
-          });
-      }
-    });
-    await enqueueGames(db, [appid], { source: 'user', userCount: 1 });
+            })
+            .onDuplicateKeyUpdate({
+              set: {
+                displayName: achievement.displayName,
+                description: sql`coalesce(${achievement.description}, ${achievementStats.description})`,
+                hidden: achievement.hidden ? 1 : 0,
+                icon: achievement.icon,
+                icongray: achievement.icongray,
+                nlpDifficultyPrior: nlp.prior,
+                nlpFlags: JSON.stringify(nlp.flags),
+                lastUpdated: Date.now(),
+              },
+            });
+        }
+      });
+      await enqueueGames(db, [appid], { source: 'user', userCount: 1 });
+    } catch (error) {
+      failed += 1;
+      processed += 1;
+      console.error(`[sync] Failed to persist sync data for app ${appid}`, error);
+      continue;
+    }
 
     withAchievements += 1;
     processed += 1;
@@ -322,21 +330,25 @@ export async function advanceLibrarySync(
 
   const updatedAt = Date.now();
   const complete = processed >= job.total;
-  await db.update(librarySyncJobs)
-    .set({
-      processed,
-      withAchievements,
-      unavailable,
-      failed,
-      complete: complete ? 1 : 0,
-      updatedAt,
-    })
-    .where(
-      and(
-        eq(librarySyncJobs.jobId, jobId),
-        eq(librarySyncJobs.userId, userId),
-      ),
-    );
+  try {
+    await db.update(librarySyncJobs)
+      .set({
+        processed,
+        withAchievements,
+        unavailable,
+        failed,
+        complete: complete ? 1 : 0,
+        updatedAt,
+      })
+      .where(
+        and(
+          eq(librarySyncJobs.jobId, jobId),
+          eq(librarySyncJobs.userId, userId),
+        ),
+      );
+  } catch (error) {
+    console.error(`[sync] Failed to persist progress for job ${jobId}`, error);
+  }
 
   return {
     jobId,

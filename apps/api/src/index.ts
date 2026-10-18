@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
+import { STATUS_CODES } from 'node:http';
 import { resolve } from 'node:path';
-import Fastify from 'fastify';
+import Fastify, { type FastifyError } from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { closeDb, config, repoRoot } from '@cheevomax/shared';
@@ -20,6 +21,20 @@ async function main(): Promise<void> {
 
   const deps = await buildDeps();
   const app = Fastify({ logger: true, trustProxy: true });
+  app.setErrorHandler((error: FastifyError, request, reply) => {
+    const statusCode =
+      typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode <= 599
+        ? error.statusCode
+        : 500;
+    if (statusCode >= 500) {
+      request.log.error({ err: error, method: request.method, url: request.url }, 'request failed');
+    }
+    reply.code(statusCode).send({
+      statusCode,
+      error: STATUS_CODES[statusCode] ?? 'Error',
+      message: error.message,
+    });
+  });
   app.addHook('onClose', async () => closeDb(deps.db));
   if (process.env.NODE_ENV === 'production') {
     app.addHook('onRequest', async (request, reply) => {
