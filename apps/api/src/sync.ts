@@ -406,7 +406,13 @@ async function advanceLibrarySyncJob(
             });
         }
       });
-      await enqueueGames(db, [appid], { source: 'user', userCount: 1 });
+      // Queueing for the crawler is best-effort: the game's data is already
+      // persisted, so a queue hiccup must not count the sync as failed.
+      try {
+        await enqueueGames(db, [appid], { source: 'user', userCount: 1 });
+      } catch (error) {
+        console.warn(`[sync] Failed to enqueue app ${appid} for crawling`, error);
+      }
     } catch (error) {
       failed += 1;
       processed += 1;

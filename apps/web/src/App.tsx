@@ -263,13 +263,18 @@ export function App() {
       setSyncProgress(progress);
       syncProgressRef.current = progress;
       while (!progress.complete) {
-        progress = await advanceLibrarySync(progress.jobId);
+        const next = await advanceLibrarySync(progress.jobId);
+        // Job disappeared (superseded by a newer sync or expired): stop
+        // quietly rather than surfacing a phantom error.
+        if (!next) break;
+        progress = next;
         setSyncProgress(progress);
         syncProgressRef.current = progress;
       }
       await loadLibrary();
     } catch (e) {
-      showError(e);
+      // Interrupted by a page unload/refresh — the request aborting is expected.
+      if (!unloadingRef.current) showError(e);
     } finally {
       syncRunningRef.current = false;
       setSyncing(false);
@@ -575,7 +580,9 @@ export function App() {
             <div className="mb-2 flex justify-between gap-4 text-sm">
               <span>
                 {syncProgress.complete
-                  ? `Sync complete: ${syncProgress.withAchievements} games with achievements`
+                  ? syncProgress.withAchievements > 0
+                    ? `Sync complete: ${syncProgress.withAchievements} games with achievements`
+                    : 'Sync complete'
                   : `Library sync: ${syncProgress.processed} of ${syncProgress.total} games`}
               </span>
               <span className="text-slate-400">
@@ -603,7 +610,18 @@ export function App() {
             </div>
             {syncProgress.complete && (syncProgress.failed > 0 || syncProgress.unavailable > 0) && (
               <p className="mt-2 text-xs text-slate-400">
-                {syncProgress.unavailable} unavailable; {syncProgress.failed} failed.
+                {syncProgress.failed > 0 && (
+                  <>
+                    {syncProgress.failed} game{syncProgress.failed === 1 ? '' : 's'} couldn&apos;t
+                    be synced (Steam error) — re-run sync to retry.
+                  </>
+                )}
+                {syncProgress.failed > 0 && syncProgress.unavailable > 0 && ' '}
+                {syncProgress.unavailable > 0 && (
+                  <>
+                    {syncProgress.unavailable} had no achievements to import.
+                  </>
+                )}
               </p>
             )}
           </div>

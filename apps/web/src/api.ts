@@ -216,12 +216,15 @@ export async function fetchCurrentLibrarySync(): Promise<SyncResult | null> {
   return json<SyncResult | null>(await fetch('/api/library/sync/current'));
 }
 
-export async function advanceLibrarySync(jobId: string): Promise<SyncResult> {
-  return json<SyncResult>(
-    await fetch(`/api/library/sync/${encodeURIComponent(jobId)}/next`, {
-      method: 'POST',
-    }),
+export async function advanceLibrarySync(jobId: string): Promise<SyncResult | null> {
+  const response = await fetch(
+    `/api/library/sync/${encodeURIComponent(jobId)}/next`,
+    { method: 'POST' },
   );
+  // A missing/expired job (e.g. superseded by a newer sync, or evicted after
+  // its TTL) is not an error — the loop just stops.
+  if (response.status === 404) return null;
+  return json<SyncResult>(response);
 }
 
 export interface DiscoverGame {
