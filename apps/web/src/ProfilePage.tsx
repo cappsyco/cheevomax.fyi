@@ -70,12 +70,10 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: s
 }
 
 function CompletionTierCard({
-  completionPct,
   unlocked,
   totalAchievements,
   tiers,
 }: {
-  completionPct: number | null;
   unlocked: number;
   totalAchievements: number;
   tiers: Record<Tier, number>;
@@ -85,28 +83,14 @@ function CompletionTierCard({
     <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
       <div className="flex items-baseline justify-between gap-3">
         <div className="text-xs uppercase tracking-wide text-slate-500">
-          Overall completion
+          Unlocked by difficulty
         </div>
-        <div className="text-lg font-semibold tabular-nums">
-          {completionPct == null ? '—' : `${completionPct}%`}
+        <div className="text-xs text-slate-500">
+          {unlocked.toLocaleString()} of {totalAchievements.toLocaleString()} achievements
         </div>
       </div>
 
-      <div className="mt-2 h-2 overflow-hidden rounded bg-slate-800">
-        <div
-          className="h-full bg-sky-500"
-          style={{ width: `${completionPct ?? 0}%` }}
-        />
-      </div>
-      <div className="mt-1 text-xs text-slate-500">
-        {unlocked.toLocaleString()} of {totalAchievements.toLocaleString()} achievements
-        unlocked
-      </div>
-
-      <div className="mt-4 text-xs uppercase tracking-wide text-slate-500">
-        Unlocked by difficulty
-      </div>
-      <div className="mt-2 flex h-2 overflow-hidden rounded bg-slate-800">
+      <div className="mt-3 flex h-2 overflow-hidden rounded bg-slate-800">
         {TIERS.map((t) => {
           const value = tiers[t] ?? 0;
           const pct = total > 0 ? (value / total) * 100 : 0;
@@ -259,7 +243,6 @@ export function ProfilePage({
 
           <div className="mb-4">
             <CompletionTierCard
-              completionPct={summary.completionPct}
               unlocked={summary.unlocked}
               totalAchievements={summary.totalAchievements}
               tiers={summary.tiers}
