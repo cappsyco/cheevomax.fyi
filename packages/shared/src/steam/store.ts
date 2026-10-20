@@ -16,6 +16,8 @@ export interface StoreAppDetails {
   releaseDate: string | null;
   genres: string[];
   type: string | null;
+  /** Store reports a "Steam Achievements" category. */
+  hasAchievements: boolean;
 }
 
 export interface StoreClientOptions {
@@ -43,7 +45,31 @@ interface AppDetailsPayload {
       capsule_image?: string;
       release_date?: { date?: string };
       genres?: Array<{ description?: string }>;
+      categories?: Array<{ description?: string }>;
     };
+  };
+}
+
+function mapAppDetails(appid: number, payload: AppDetailsPayload): StoreAppDetails | null {
+  const entry = payload[String(appid)];
+  const data = entry?.data;
+  if (!entry?.success || !data) return null;
+
+  const categories = (data.categories ?? [])
+    .map((c) => c.description)
+    .filter((c): c is string => typeof c === 'string');
+
+  return {
+    appid,
+    name: data.name ?? null,
+    headerImage: data.header_image ?? null,
+    capsuleImage: data.capsule_image ?? null,
+    releaseDate: data.release_date?.date ?? null,
+    genres: (data.genres ?? [])
+      .map((g) => g.description)
+      .filter((g): g is string => typeof g === 'string' && g.length > 0),
+    type: data.type ?? null,
+    hasAchievements: categories.includes('Steam Achievements'),
   };
 }
 
@@ -71,21 +97,7 @@ export class StoreClient {
     url.searchParams.set('cc', this.countryCode);
 
     const payload = await this.requestJson<AppDetailsPayload>(url);
-    const entry = payload[String(appid)];
-    const data = entry?.data;
-    if (!entry?.success || !data) return null;
-
-    return {
-      appid,
-      name: data.name ?? null,
-      headerImage: data.header_image ?? null,
-      capsuleImage: data.capsule_image ?? null,
-      releaseDate: data.release_date?.date ?? null,
-      genres: (data.genres ?? [])
-        .map((g) => g.description)
-        .filter((g): g is string => typeof g === 'string' && g.length > 0),
-      type: data.type ?? null,
-    };
+    return mapAppDetails(appid, payload);
   }
 
   private async requestJson<T>(url: URL, attempt = 0): Promise<T> {

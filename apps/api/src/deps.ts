@@ -1,10 +1,17 @@
-import type { Db, SteamClient, StoreClient, CommunityClient } from '@cheevomax/shared';
+import type {
+  Db,
+  SteamClient,
+  StoreClient,
+  StoreTagsClient,
+  CommunityClient,
+} from '@cheevomax/shared';
 import {
   config,
   openDb,
   CommunityClient as CommunityClientClass,
   SteamClient as SteamClientClass,
   StoreClient as StoreClientClass,
+  StoreTagsClient as StoreTagsClientClass,
   TokenBucket,
 } from '@cheevomax/shared';
 import { createSession, type SessionManager } from './session';
@@ -13,6 +20,7 @@ export interface Deps {
   db: Db;
   steam: SteamClient;
   store: StoreClient;
+  storeTags: StoreTagsClient;
   community: CommunityClient;
   session: SessionManager;
 }
@@ -42,9 +50,16 @@ export async function buildDeps(): Promise<Deps> {
     timeoutMs: config.REQUEST_TIMEOUT_MS,
     bucket: new TokenBucket(5, 0.5, 5),
   });
+  // Store-page scrapes (tags / more-like-this) are HTML and rate-limit hard;
+  // pace them like community pages.
+  const storeTags = new StoreTagsClientClass({
+    baseUrl: config.STEAM_STORE_BASE,
+    timeoutMs: config.REQUEST_TIMEOUT_MS,
+    bucket: new TokenBucket(5, 0.5, 5),
+  });
 
   const secure = config.WEB_ORIGIN.startsWith('https://');
   const session = createSession(config.SESSION_SECRET, config.SESSION_TTL_MS, secure);
 
-  return { db, steam, store, community, session };
+  return { db, steam, store, storeTags, community, session };
 }

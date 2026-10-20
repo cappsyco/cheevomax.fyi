@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import {
   fetchNext100,
+  type Next100Filter,
   type Next100Response,
-  type PlayedFilter,
 } from './api';
 
-const FILTERS: Array<{ value: PlayedFilter; label: string }> = [
+const FILTERS: Array<{ value: Next100Filter; label: string }> = [
   { value: 'all', label: 'All games' },
   { value: 'never', label: 'Never played' },
   { value: 'played', label: 'Played' },
+  { value: 'foryou', label: 'For you' },
 ];
 
 const TIERS = ['Bronze', 'Silver', 'Gold', 'Diamond'] as const;
@@ -24,6 +25,56 @@ function formatPlaytime(minutes: number): string {
   if (minutes <= 0) return 'never played';
   const hours = minutes / 60;
   return hours >= 10 ? `${Math.round(hours)} h` : `${hours.toFixed(1)} h`;
+}
+
+// totalDifficulty is the sum of the remaining achievements' scores (0-100
+// each), so it grows with how much is left and is heavily skewed. Bands are
+// roughly log-spaced so most games land in a readable middle group; the raw
+// number stays visible alongside the label.
+const EFFORT_BANDS: Array<{ label: string; max: number; cls: string }> = [
+  { label: 'Light', max: 500, cls: 'border-emerald-700/60 bg-emerald-800/30 text-emerald-300' },
+  { label: 'Moderate', max: 1500, cls: 'border-sky-700/60 bg-sky-800/30 text-sky-300' },
+  { label: 'Heavy', max: 3000, cls: 'border-amber-700/60 bg-amber-800/30 text-amber-300' },
+  { label: 'Intense', max: 7500, cls: 'border-orange-700/60 bg-orange-800/30 text-orange-300' },
+  { label: 'Massive', max: 20000, cls: 'border-rose-700/60 bg-rose-800/30 text-rose-300' },
+  { label: 'Epic', max: Infinity, cls: 'border-fuchsia-700/60 bg-fuchsia-800/30 text-fuchsia-300' },
+];
+
+function effortBand(value: number): { label: string; cls: string; min: number } {
+  let min = 0;
+  for (const band of EFFORT_BANDS) {
+    if (value < band.max) return { label: band.label, cls: band.cls, min };
+    min = band.max;
+  }
+  const last = EFFORT_BANDS[EFFORT_BANDS.length - 1]!;
+  return { label: last.label, cls: last.cls, min };
+}
+
+function EffortCell({ value }: { value: number }) {
+  const band = effortBand(value);
+  const rounded = value.toFixed(0);
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <span className={`rounded border px-1.5 py-0.5 text-xs font-medium ${band.cls}`}>
+        {band.label}
+      </span>
+      <span className="text-xs tabular-nums text-slate-500" title="Total remaining effort score">
+        {rounded}
+      </span>
+    </div>
+  );
+}
+
+function MatchBar({ value }: { value: number }) {
+  const pct = Math.round(value * 100);
+  return (
+    <div className="min-w-[90px]">
+      <div className="text-xs text-slate-300 tabular-nums">{pct}</div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded bg-slate-800">
+        <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
 }
 
 function TierChips({
@@ -63,7 +114,7 @@ export function Next100Page({
   onOpenGame: (appid: number) => void;
   backLabel: string;
 }) {
-  const [played, setPlayed] = useState<PlayedFilter>('all');
+  const [played, setPlayed] = useState<Next100Filter>('all');
   const [data, setData] = useState<Next100Response | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -130,20 +181,41 @@ export function Next100Page({
               ))}
             </div>
             <div className="text-xs text-slate-500">
-              {data.count} game{data.count === 1 ? '' : 's'} ranked by hardest achievement
-              still missing, then effort
-              {data.completedCount > 0 ? (
-                <> · {data.completedCount} already at 100%</>
-              ) : null}
-              {data.unobtainableHidden > 0 ? (
-                <> · {data.unobtainableHidden} hidden (unobtainable achievements)</>
-              ) : null}
+              {played === 'foryou' ? (
+                <>
+                  {data.count} match{data.count === 1 ? '' : 'es'} similar to games you
+                  100%ed
+                  {data.profileCount
+                    ? <> (taste profile from {data.profileCount} completed games)</>
+                    : null}
+                  {data.completedCount > 0 ? (
+                    <> · {data.completedCount} already at 100%</>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  {data.count} game{data.count === 1 ? '' : 's'} ranked by hardest
+                  achievement still missing, then effort
+                  {data.completedCount > 0 ? (
+                    <> · {data.completedCount} already at 100%</>
+                  ) : null}
+                  {data.unobtainableHidden > 0 ? (
+                    <> · {data.unobtainableHidden} hidden (unobtainable achievements)</>
+                  ) : null}
+                </>
+              )}
             </div>
           </div>
 
           {data.count === 0 && data.unscoredGames.length === 0 ? (
             <div className="rounded-lg border border-slate-800 p-8 text-center text-slate-400">
-              Nothing left to complete here.
+              {played === 'foryou'
+                ? 'No close matches to your completed games yet.'
+                : 'Nothing left to complete here.'}
+            </div>
+          ) : played === 'foryou' && data.count === 0 ? (
+            <div className="rounded-lg border border-slate-800 p-8 text-center text-slate-400">
+              No close matches to your completed games yet.
             </div>
           ) : (
             data.count > 0 && (
@@ -161,6 +233,11 @@ export function Next100Page({
                       <th className="px-3 py-2 text-left font-medium text-slate-400">
                         Remaining
                       </th>
+                      {played === 'foryou' ? (
+                        <th className="px-3 py-2 text-left font-medium text-slate-400">
+                          Match
+                        </th>
+                      ) : null}
                       <th className="px-3 py-2 text-right font-medium text-slate-400">
                         Effort
                       </th>
@@ -180,6 +257,8 @@ export function Next100Page({
                                 src={g.iconUrl}
                                 alt=""
                                 className="h-8 w-8 shrink-0 rounded"
+                                loading="lazy"
+                                decoding="async"
                               />
                             ) : null}
                             <div className="min-w-0">
@@ -219,8 +298,13 @@ export function Next100Page({
                         <td className="px-3 py-2">
                           <TierChips tiers={g.tiers} unscored={g.unscoredRemaining} />
                         </td>
+                        {played === 'foryou' ? (
+                          <td className="px-3 py-2">
+                            <MatchBar value={g.match ?? 0} />
+                          </td>
+                        ) : null}
                         <td className="px-3 py-2 text-right tabular-nums text-slate-300">
-                          {g.totalDifficulty.toFixed(0)}
+                          <EffortCell value={g.totalDifficulty} />
                         </td>
                       </tr>
                     ))}
@@ -255,6 +339,8 @@ export function Next100Page({
                                 src={g.iconUrl}
                                 alt=""
                                 className="h-8 w-8 shrink-0 rounded"
+                                loading="lazy"
+                                decoding="async"
                               />
                             ) : null}
                             <div className="min-w-0">

@@ -22,6 +22,11 @@ const EnvSchema = z.object({
   STEAM_API_BASE: z.url().default('https://api.steampowered.com'),
   STEAM_COMMUNITY_BASE: z.url().default('https://steamcommunity.com'),
   STEAM_STORE_API_BASE: z.url().default('https://store.steampowered.com/api'),
+  STEAM_STORE_BASE: z.url().default('https://store.steampowered.com'),
+  /** Max store-appids scraped for tags per Discover refresh (politeness cap). */
+  DISCOVER_TAG_BUDGET: z.coerce.number().int().positive().default(400),
+  /** Max candidate games seeded per Discover refresh (highest-consensus first). */
+  DISCOVER_MAX_CANDIDATES: z.coerce.number().int().positive().default(200),
 
   // Web API (apps/api)
   PORT: z.coerce.number().int().positive().default(3000),

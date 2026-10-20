@@ -30,12 +30,30 @@ export const games = mysqlTable('games', {
   headerImage: text('header_image'),
   genre: text('genre'),
   totalAchievements: int('total_achievements'),
+  /** Comma-separated Steam store tags (from the store page), when known. */
+  tags: text('tags'),
+  /**
+   * Where the row came from: owned games are 'library'; Discover candidates are
+   * 'discover'. Null for rows seeded before this column existed.
+   */
+  source: varchar('source', { length: 32 }),
   createdAt: bigint('created_at', { mode: 'number' }),
   updatedAt: bigint('updated_at', { mode: 'number' }),
 });
 
-export const crawlQueue = mysqlTable(
-  'crawl_queue',
+/**
+ * Cache of Steam store tags per app, scraped from the store page. Steam's
+ * appdetails `filters=tags` endpoint is dead, so tags come from HTML. Scraping
+ * is ~1 request per game, so rows are kept forever and only refetched when
+ * missing/stale. Tags are stored comma-separated (", " delimiter).
+ */
+export const steamTags = mysqlTable('steam_tags', {
+  appid: int('appid').primaryKey(),
+  tags: text('tags'),
+  fetchedAt: bigint('fetched_at', { mode: 'number' }).notNull(),
+});
+
+export const crawlQueue = mysqlTable(  'crawl_queue',
   {
     appid: int('appid')
       .primaryKey()
@@ -184,6 +202,7 @@ export const playtimeSnapshots = mysqlTable(
 );
 
 export type Game = typeof games.$inferSelect;
+export type SteamTagsRow = typeof steamTags.$inferSelect;
 export type CrawlQueueRow = typeof crawlQueue.$inferSelect;
 export type NewCrawlQueueRow = typeof crawlQueue.$inferInsert;
 export type PctHistoryRow = typeof achievementPctHistory.$inferSelect;

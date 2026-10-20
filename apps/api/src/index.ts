@@ -11,6 +11,8 @@ import { registerMeRoutes } from './routes/me';
 import { registerLibraryRoutes } from './routes/library';
 import { registerGamesRoutes } from './routes/games';
 import { registerAllAchievementsRoutes } from './routes/achievements';
+import { registerDiscoverRoutes } from './routes/discover';
+import { registerProfileRoutes } from './routes/profile';
 
 async function main(): Promise<void> {
   if (!config.STEAM_API_KEY) {
@@ -55,6 +57,8 @@ async function main(): Promise<void> {
     await app.register(fastifyStatic, { root: webDist });
     app.get('/', async (_request, reply) => reply.sendFile('index.html'));
     app.get('/achievements', async (_request, reply) => reply.sendFile('index.html'));
+    app.get('/discover', async (_request, reply) => reply.sendFile('index.html'));
+    app.get('/profile', async (_request, reply) => reply.sendFile('index.html'));
   } else if (process.env.NODE_ENV === 'production') {
     throw new Error(`Production web build not found at ${webDist}`);
   }
@@ -66,6 +70,8 @@ async function main(): Promise<void> {
   registerLibraryRoutes(app, deps);
   registerGamesRoutes(app, deps);
   registerAllAchievementsRoutes(app, deps);
+  registerDiscoverRoutes(app, deps);
+  registerProfileRoutes(app, deps);
 
   await app.listen({ port: config.PORT, host: '0.0.0.0' });
 }

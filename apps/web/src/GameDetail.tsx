@@ -52,6 +52,8 @@ function AchievementRow({ a }: { a: AchievementDetail }) {
           src={a.icon}
           alt=""
           className={`mt-0.5 h-16 w-16 shrink-0 rounded ${a.unlocked ? '' : 'opacity-70'}`}
+          loading="lazy"
+          decoding="async"
         />
       ) : (
         <div

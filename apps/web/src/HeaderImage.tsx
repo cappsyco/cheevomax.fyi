@@ -31,6 +31,7 @@ export function HeaderImage({
       alt={alt}
       className={`${className ?? ''} ${ASPECT} object-cover`}
       loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
     />
   );

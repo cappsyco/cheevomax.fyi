@@ -1,0 +1,432 @@
+// Discover orchestration — shared by the collector warm-up script and the API.
+//
+// Pipeline:
+//   1. Profile: gather tags for the user's 100%ed games (from steam_tags cache,
+//      scraping any that are missing).
+//   2. Seeds: "more like this" for those games -> candidate appids (cache them
+//      too, since the call is a store-page scrape).
+//   3. Resolve: fetch store details (name/icon/header) for new candidates and
+//      upsert them into `games` with source='discover'.
+//   4. Score: tag-taste similarity (recs/tagTaste) + achievement-text cosine
+//      (recs/taste) where the candidate has been crawled, blended.
+
+import { and, count, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
+import type { Db } from '../db/client';
+import {
+  achievementStats,
+  games,
+  steamTags,
+  userAchievements,
+  userGameProgress,
+} from '../db/schema';
+import type { StoreClient } from '../steam/store';
+import type { StoreTagsClient } from '../steam/store-tags';
+import { buildGameDoc, buildIdf, tasteScores, weightDocs } from './taste';
+import { scoreTagTaste } from './tagTaste';
+
+const TAGS_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** How many "more like this" pages to read per completed game. */
+export const SEEDS_PER_PROFILE_GAME = 1;
+
+export interface DiscoverDeps {
+  db: Db;
+  store: StoreClient;
+  storeTags: StoreTagsClient;
+  /** Caps total store-page tag scrapes in one call. */
+  tagBudget: number;
+  /** Caps how many candidate appids are seeded (highest-consensus first). */
+  maxCandidates: number;
+}
+
+export interface DiscoverProgress {
+  profileGames: number;
+  candidateAppids: number;
+  tagsFetched: number;
+  tagsCached: number;
+  resolved: number;
+}
+
+/**
+ * Split a comma-separated tag cell back into an array. Steam tags may contain
+ * commas? They do not today, but we store with ", " so a single split is safe.
+ */
+export function parseTagCell(cell: string | null): string[] {
+  if (!cell) return [];
+  return cell
+    .split(', ')
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0);
+}
+
+function serializeTags(tags: string[]): string {
+  return tags.join(', ');
+}
+
+/** Total store-appids we have cached tags for. */
+export async function cachedTagCount(db: Db): Promise<number> {
+  return (await db.select({ n: count() }).from(steamTags))[0]?.n ?? 0;
+}
+
+async function tagsFor(db: Db, appids: number[]): Promise<Map<number, string[]>> {
+  if (appids.length === 0) return new Map();
+  const rows = await db
+    .select({ appid: steamTags.appid, tags: steamTags.tags })
+    .from(steamTags)
+    .where(inArray(steamTags.appid, appids));
+  return new Map(rows.map((r) => [r.appid, parseTagCell(r.tags)]));
+}
+
+/**
+ * Fetch tags for the given appids, using the cache and scraping (and caching)
+ * anything missing. `budget` caps new scrapes; already-cached appids are free.
+ */
+export async function ensureTags(
+  deps: DiscoverDeps,
+  appids: number[],
+): Promise<{ tags: Map<number, string[]>; fetched: number; cached: number }> {
+  const unique = [...new Set(appids)];
+  const cached = await tagsFor(deps.db, unique);
+  const missing = unique.filter((id) => !cached.has(id));
+  let fetched = 0;
+  const now = Date.now();
+
+  for (const appid of missing) {
+    if (fetched >= deps.tagBudget) break;
+    let tags: string[] = [];
+    try {
+      tags = await deps.storeTags.getTags(appid);
+    } catch {
+      tags = [];
+    }
+    fetched += 1;
+    await deps.db
+      .insert(steamTags)
+      .values({ appid, tags: serializeTags(tags), fetchedAt: now })
+      .onDuplicateKeyUpdate({ set: { tags: serializeTags(tags), fetchedAt: now } });
+    cached.set(appid, tags);
+  }
+
+  return { tags: cached, fetched, cached: cached.size - fetched };
+}
+
+/**
+ * Completed (100%ed) games for a user, with their tag vectors. Games are
+ * considered complete when every achievement in `user_achievements` is
+ * unlocked — same predicate the Next 100% endpoint uses.
+ */
+export async function completedGames(db: Db, userId: number): Promise<number[]> {
+  const rows = await db
+    .select({ appid: userAchievements.appid })
+    .from(userAchievements)
+    .where(eq(userAchievements.userId, userId))
+    .groupBy(userAchievements.appid)
+    .having(
+      and(
+        sql`count(*) > 0`,
+        sql`sum(${userAchievements.unlocked}) = count(*)`,
+      ),
+    );
+  return rows.map((r) => r.appid);
+}
+
+/**
+ * Seed candidate appids from "more like this" for each profile game, excluding
+ * games the user owns. A candidate recommended by many of the user's completed
+ * games (consensus) is a stronger signal than one recommended by a single
+ * obscure title, so we return them ordered by that count and keep at most
+ * `maxCandidates`.
+ */
+async function seedCandidates(
+  deps: DiscoverDeps,
+  profileAppids: number[],
+  ownedAppids: Set<number>,
+  maxCandidates: number,
+): Promise<number[]> {
+  const votes = new Map<number, number>();
+  for (const appid of profileAppids) {
+    const more = await deps.storeTags.getMoreLike(appid);
+    for (const candidate of more) {
+      if (candidate === appid || ownedAppids.has(candidate)) continue;
+      votes.set(candidate, (votes.get(candidate) ?? 0) + 1);
+    }
+  }
+  return [...votes.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+    .slice(0, maxCandidates)
+    .map(([appid]) => appid);
+}
+
+/**
+ * Ensure `games` rows exist for candidate appids (name/header/icon from the
+ * store API) so Discover can render them and they reuse existing plumbing.
+ * Games the store reports as having no Steam Achievements are skipped and
+ * recorded as `total_achievements = 0` (the "confirmed none" convention) so
+ * they are excluded from ranking and never re-resolved.
+ *
+ * Returns the appids that are viable candidates (have achievements).
+ * The comma-list appdetails endpoint is unreliable (returns unparseable
+ * bodies), so we fetch per appid with modest concurrency.
+ */
+async function resolveCandidates(
+  deps: DiscoverDeps,
+  candidates: number[],
+): Promise<number[]> {
+  if (candidates.length === 0) return [];
+  const existing = await deps.db
+    .select({ appid: games.appid, total: games.totalAchievements })
+    .from(games)
+    .where(inArray(games.appid, candidates));
+  const known = new Set(existing.map((r) => r.appid));
+  const missing = candidates.filter((id) => !known.has(id));
+  // Previously-resolved rows with 0 achievements are permanently excluded.
+  const viableKnown = existing
+    .filter((r) => r.total === null || (r.total ?? 0) > 0)
+    .map((r) => r.appid);
+
+  const now = Date.now();
+  const viable: number[] = [...viableKnown];
+  const CONCURRENCY = 4;
+
+  for (let i = 0; i < missing.length; i += CONCURRENCY) {
+    const chunk = missing.slice(i, i + CONCURRENCY);
+    const results = await Promise.all(
+      chunk.map(async (appid) => {
+        try {
+          return await deps.store.getAppDetails(appid);
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const details of results) {
+      if (!details) continue;
+      const hasAchievements = details.hasAchievements;
+      await deps.db
+        .insert(games)
+        .values({
+          appid: details.appid,
+          name: details.name,
+          headerImage: details.headerImage ?? '',
+          iconUrl: null,
+          releaseDate: details.releaseDate,
+          genre: details.genres.join(', ') || null,
+          // 0 = confirmed no achievements (excluded); null = unknown, will be
+          // confirmed by the collector crawl for games we end up scoring.
+          totalAchievements: hasAchievements ? null : 0,
+          source: 'discover',
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onDuplicateKeyUpdate({
+          set: {
+            name: details.name,
+            totalAchievements: hasAchievements ? null : 0,
+            updatedAt: now,
+          },
+        });
+      if (hasAchievements) viable.push(details.appid);
+    }
+  }
+  return viable;
+}
+
+/**
+ * Warm the cache for a user: ensure tags for completed games, seed candidates
+ * from "more like this", resolve their store rows, and cache their tags. Safe
+ * to run repeatedly (idempotent upserts); the tag budget bounds fresh scrapes.
+ */
+export async function refreshDiscover(
+  deps: DiscoverDeps,
+  userId: number,
+): Promise<DiscoverProgress> {
+  const profileAppids = await completedGames(deps.db, userId);
+
+  const ownedRows = await deps.db
+    .select({ appid: userGameProgress.appid })
+    .from(userGameProgress)
+    .where(eq(userGameProgress.userId, userId));
+  const owned = new Set(ownedRows.map((r) => r.appid));
+
+  const profileTags = await ensureTags(deps, profileAppids);
+  const candidates = await seedCandidates(deps, profileAppids, owned, deps.maxCandidates);
+  const viable = await resolveCandidates(deps, candidates);
+  const candidateTags = await ensureTags(deps, viable);
+
+  return {
+    profileGames: profileAppids.length,
+    candidateAppids: viable.length,
+    tagsFetched: profileTags.fetched + candidateTags.fetched,
+    tagsCached: profileTags.cached + candidateTags.cached,
+    resolved: viable.length,
+  };
+}
+
+export interface DiscoverResult {
+  appid: number;
+  name: string;
+  headerUrl: string;
+  iconUrl: string | null;
+  releaseDate: string | null;
+  tagScore: number;
+  textScore: number | null;
+  score: number;
+  becauseAppid: number;
+  becauseName: string;
+  tags: string[];
+}
+
+const TEXT_BLEND = 0.3;
+
+/**
+ * Rank unowned discover candidates against a user's completed-game taste.
+ * Reads only cached data (run refreshDiscover first / via the warm-up script).
+ */
+export async function discoverFor(
+  db: Db,
+  userId: number,
+  limit = 60,
+): Promise<DiscoverResult[]> {
+  const profileAppids = await completedGames(db, userId);
+  if (profileAppids.length === 0) return [];
+
+  const ownedRows = await db
+    .select({ appid: userGameProgress.appid })
+    .from(userGameProgress)
+    .where(eq(userGameProgress.userId, userId));
+  const owned = ownedRows.map((r) => r.appid);
+
+  const profileTags = await tagsFor(db, profileAppids);
+
+  const candidateRows = await db
+    .select({ appid: games.appid, name: games.name, headerImage: games.headerImage,
+      iconUrl: games.iconUrl, releaseDate: games.releaseDate })
+    .from(games)
+    .where(
+      and(
+        eq(games.source, 'discover'),
+        // Exclude games confirmed to have no achievements (0); NULL = unknown.
+        or(isNull(games.totalAchievements), ne(games.totalAchievements, 0)),
+        owned.length > 0 ? notInArray(games.appid, owned) : undefined,
+      ),
+    );
+
+  const candidateAppids = candidateRows.map((r) => r.appid);
+  if (candidateAppids.length === 0) return [];
+
+  const candidateTags = await tagsFor(db, candidateAppids);
+
+  const profileMap = new Map(
+    profileAppids
+      .map((id) => [id, profileTags.get(id) ?? []] as const)
+      .filter(([, tags]) => tags.length > 0),
+  );
+  const candidateMap = new Map(
+    candidateAppids
+      .map((id) => [id, candidateTags.get(id) ?? []] as const)
+      .filter(([, tags]) => tags.length > 0),
+  );
+  if (profileMap.size === 0 || candidateMap.size === 0) return [];
+
+  const tagMatches = scoreTagTaste({ profile: profileMap, candidates: candidateMap });
+  if (tagMatches.length === 0) return [];
+
+  const nameByAppid = new Map<number, string>();
+  const gameByAppid = new Map<number, (typeof candidateRows)[number]>();
+  for (const row of candidateRows) {
+    nameByAppid.set(row.appid, row.name ?? `App ${row.appid}`);
+    gameByAppid.set(row.appid, row);
+  }
+  const allProfileRows = await db
+    .select({ appid: games.appid, name: games.name })
+    .from(games)
+    .where(inArray(games.appid, [...profileMap.keys()]));
+  for (const row of allProfileRows) {
+    nameByAppid.set(row.appid, row.name ?? `App ${row.appid}`);
+  }
+
+  const textScores = await achievementTextScores(db, userId, profileAppids, [...candidateMap.keys()]);
+
+  const out: DiscoverResult[] = [];
+  for (const match of tagMatches) {
+    const row = gameByAppid.get(match.appid);
+    if (!row) continue;
+    const textScore = textScores.get(match.appid) ?? null;
+    const score = textScore === null ? match.score : (1 - TEXT_BLEND) * match.score + TEXT_BLEND * textScore;
+    out.push({
+      appid: match.appid,
+      name: row.name ?? `App ${match.appid}`,
+      headerUrl: row.headerImage && row.headerImage.length > 0
+        ? row.headerImage
+        : `https://cdn.cloudflare.steamstatic.com/steam/apps/${match.appid}/header.jpg`,
+      iconUrl: row.iconUrl ?? null,
+      releaseDate: row.releaseDate ?? null,
+      tagScore: match.score,
+      textScore,
+      score,
+      becauseAppid: match.becauseAppid,
+      becauseName: nameByAppid.get(match.becauseAppid) ?? `App ${match.becauseAppid}`,
+      tags: (candidateTags.get(match.appid) ?? []).slice(0, 6),
+    });
+  }
+  out.sort((a, b) => b.score - a.score);
+  return out.slice(0, limit);
+}
+
+/** Achievement-text cosine for candidates that have been crawled/scored. */
+async function achievementTextScores(
+  db: Db,
+  userId: number,
+  profileAppids: number[],
+  candidateAppids: number[],
+): Promise<Map<number, number>> {
+  const texts = await db
+    .select({
+      appid: userAchievements.appid,
+      unlocked: userAchievements.unlocked,
+      displayName: achievementStats.displayName,
+      description: achievementStats.description,
+    })
+    .from(userAchievements)
+    .innerJoin(
+      achievementStats,
+      and(
+        eq(achievementStats.appid, userAchievements.appid),
+        eq(achievementStats.achievementApiName, userAchievements.achievementApiName),
+      ),
+    )
+    .where(
+      and(
+        eq(userAchievements.userId, userId),
+        inArray(userAchievements.appid, [...profileAppids, ...candidateAppids]),
+      ),
+    );
+
+  const byGame = new Map<number, { total: number; unlocked: number; texts: string[] }>();
+  for (const r of texts) {
+    let a = byGame.get(r.appid);
+    if (!a) byGame.set(r.appid, (a = { total: 0, unlocked: 0, texts: [] }));
+    a.total += 1;
+    if (r.unlocked) a.unlocked += 1;
+    a.texts.push(r.displayName ?? '', r.description ?? '');
+  }
+
+  const docs = [...byGame.entries()].map(([appid, a]) => buildGameDoc(appid, a.texts));
+  const idf = buildIdf(docs);
+  const docByAppid = new Map(docs.map((d) => [d.appid, d]));
+  const profile = weightDocs(
+    profileAppids
+      .map((id) => docByAppid.get(id))
+      .filter((d): d is NonNullable<typeof d> => d !== undefined),
+    idf,
+  );
+  const candidates = weightDocs(
+    candidateAppids
+      .map((id) => docByAppid.get(id))
+      .filter((d): d is NonNullable<typeof d> => d !== undefined),
+    idf,
+  );
+  return tasteScores(profile, candidates).scores;
+}
+
+export { TAGS_MAX_AGE_MS };

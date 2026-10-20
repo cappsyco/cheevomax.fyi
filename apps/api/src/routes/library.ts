@@ -2,13 +2,18 @@ import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, gt, isNull, max, or, sql } from 'drizzle-orm';
 import {
   achievementStats,
+  buildGameDoc,
+  buildIdf,
   config,
   DEFAULT_TIERS,
   DIFFICULTY_TIERS,
   games,
+  TASTE_FLOOR,
+  tasteScores,
   tierForScore,
   userAchievements,
   userGameProgress,
+  weightDocs,
   type DifficultyTier,
 } from '@cheevomax/shared';
 import {
@@ -27,13 +32,13 @@ function headerUrl(appid: number, stored: string | null): string {
   return stored && stored.length > 0 ? stored : legacyHeaderUrl(appid);
 }
 
-type PlayedFilter = 'never' | 'played' | 'all';
+type LibraryFilter = 'never' | 'played' | 'all' | 'foryou';
 
-function parsePlayedFilter(raw: unknown): PlayedFilter {
-  return raw === 'never' || raw === 'played' ? raw : 'all';
+function parseLibraryFilter(raw: unknown): LibraryFilter {
+  return raw === 'never' || raw === 'played' || raw === 'foryou' ? raw : 'all';
 }
 
-function matchesPlayedFilter(filter: PlayedFilter, playtimeMinutes: number): boolean {
+function matchesFilter(filter: LibraryFilter, playtimeMinutes: number): boolean {
   if (filter === 'never') return playtimeMinutes <= 0;
   if (filter === 'played') return playtimeMinutes > 0;
   return true;
@@ -100,9 +105,11 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
     const user = await requireUser(deps, request, reply);
     if (!user) return;
 
-    const filter = parsePlayedFilter((request.query as { played?: string }).played);
+    const query = request.query as { played?: string; filter?: string };
+    const filter = parseLibraryFilter(query.filter ?? query.played);
+    const wantTaste = filter === 'foryou';
 
-    const [libRows, lockedAgg] = await Promise.all([
+    const [libRows, lockedAgg, achievementTexts] = await Promise.all([
       deps.db
         .select({
           appid: userGameProgress.appid,
@@ -144,9 +151,53 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
         )
         .where(and(eq(userAchievements.userId, user.id), eq(userAchievements.unlocked, 0)))
         .groupBy(userAchievements.appid),
+      wantTaste
+        ? deps.db
+            .select({
+              appid: userAchievements.appid,
+              unlocked: userAchievements.unlocked,
+              displayName: achievementStats.displayName,
+              description: achievementStats.description,
+            })
+            .from(userAchievements)
+            .innerJoin(
+              achievementStats,
+              and(
+                eq(achievementStats.appid, userAchievements.appid),
+                eq(achievementStats.achievementApiName, userAchievements.achievementApiName),
+              ),
+            )
+            .where(eq(userAchievements.userId, user.id))
+        : Promise.resolve(null),
     ]);
 
     const libByAppid = new Map(libRows.map((r) => [r.appid, r]));
+
+    let tasteProfileCount: number | null = null;
+    let tasteMatches: Map<number, number> | null = null;
+    if (achievementTexts) {
+      const byGame = new Map<number, { total: number; unlocked: number; texts: string[] }>();
+      for (const r of achievementTexts) {
+        let a = byGame.get(r.appid);
+        if (!a) byGame.set(r.appid, (a = { total: 0, unlocked: 0, texts: [] }));
+        a.total += 1;
+        if (r.unlocked) a.unlocked += 1;
+        a.texts.push(r.displayName ?? '', r.description ?? '');
+      }
+      const docs = [...byGame.entries()].map(([appid, a]) => buildGameDoc(appid, a.texts));
+      const idf = buildIdf(docs);
+      const docByAppid = new Map(docs.map((d) => [d.appid, d]));
+      const profile = weightDocs(
+        [...byGame.entries()]
+          .filter(([, a]) => a.total > 0 && a.unlocked === a.total)
+          .map(([appid]) => docByAppid.get(appid))
+          .filter((d): d is NonNullable<typeof d> => d !== undefined),
+        idf,
+      );
+      const result = tasteScores(profile, weightDocs(docs, idf));
+      tasteProfileCount = result.profileCount;
+      tasteMatches = result.scores;
+    }
 
     const gamesOut: Array<{
       appid: number;
@@ -162,6 +213,7 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
       totalDifficulty: number;
       hardestTier: DifficultyTier;
       tiers: Record<string, number>;
+      match?: number;
     }> = [];
     const unscoredOut: Array<{
       appid: number;
@@ -172,6 +224,7 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
       totalCount: number;
       completionPct: number | null;
       remaining: number;
+      match?: number;
     }> = [];
     let unobtainableHidden = 0;
 
@@ -179,11 +232,13 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
       const lib = libByAppid.get(row.appid);
       if (!lib) continue;
       const playtime = lib.playtimeMinutes ?? 0;
-      if (!matchesPlayedFilter(filter, playtime)) continue;
+      if (!matchesFilter(filter, playtime)) continue;
 
       const remaining = Number(row.remaining);
       const scored = Number(row.scored);
       const unobtainable = Number(row.unobtainable);
+      const match = tasteMatches ? (tasteMatches.get(row.appid) ?? 0) : null;
+      if (match !== null && match < TASTE_FLOOR) continue;
       const base = {
         appid: row.appid,
         name: lib.name ?? `App ${row.appid}`,
@@ -197,6 +252,7 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
             ? Math.round(((lib.unlockedCount ?? 0) / lib.totalCount) * 100)
             : null,
         remaining,
+        ...(match !== null ? { match } : {}),
       };
 
       if (unobtainable > 0) {
@@ -230,6 +286,7 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
         a.totalDifficulty - b.totalDifficulty ||
         a.remaining - b.remaining ||
         (b.completionPct ?? -1) - (a.completionPct ?? -1) ||
+        (b.match ?? 0) - (a.match ?? 0) ||
         a.name.localeCompare(b.name),
     );
     unscoredOut.sort((a, b) => a.name.localeCompare(b.name));
@@ -238,7 +295,7 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
     let completedCount = 0;
     for (const lib of libRows) {
       const playtime = lib.playtimeMinutes ?? 0;
-      if (!matchesPlayedFilter(filter, playtime)) continue;
+      if (!matchesFilter(filter, playtime)) continue;
       if (lockedAppids.has(lib.appid)) continue;
       if ((lib.totalCount ?? 0) > 0 && (lib.unlockedCount ?? 0) >= (lib.totalCount ?? 0)) {
         completedCount += 1;
@@ -252,6 +309,9 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
       unscoredGames: unscoredOut,
       completedCount,
       unobtainableHidden,
+      ...(tasteProfileCount !== null
+        ? { profileCount: tasteProfileCount, matchFloor: TASTE_FLOOR }
+        : {}),
     });
   });
 

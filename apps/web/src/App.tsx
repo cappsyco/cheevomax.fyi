@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   fetchLibrary,
   fetchCurrentLibrarySync,
@@ -12,16 +12,19 @@ import {
   type SyncResult,
 } from './api';
 import { GameDetail } from './GameDetail';
-import { HeaderImage } from './HeaderImage';
 import { AchievementsPage } from './AchievementsPage';
 import { Next100Page } from './Next100Page';
-import { SearchInput } from './SearchInput';
-
-function formatPlaytime(minutes: number): string {
-  if (minutes <= 0) return 'never played';
-  const hours = minutes / 60;
-  return hours >= 10 ? `${Math.round(hours)} h` : `${hours.toFixed(1)} h`;
-}
+import { DiscoverPage } from './DiscoverPage';
+import { ProfilePage } from './ProfilePage';
+import {
+  CloseIcon,
+  CompassIcon,
+  MenuIcon,
+  SignOutIcon,
+  SyncIcon,
+  TargetIcon,
+  TrophyIcon,
+} from './icons';
 
 const LOGIN_TIER_PILLS: Array<{ label: string; cls: string }> = [
   { label: 'Bronze', cls: 'border-amber-700/60 bg-amber-800/40 text-amber-300' },
@@ -126,12 +129,12 @@ function appidFromLocation(): number | null {
   return Number.isInteger(appid) && appid > 0 ? appid : null;
 }
 
-type PageView = 'all-achievements' | 'next-100';
+type PageView = 'all-achievements' | 'next-100' | 'discover';
 
 function viewFromLocation(): PageView | null {
   const params = new URLSearchParams(window.location.search);
   const v = params.get(VIEW_PARAM);
-  return v === 'all-achievements' || v === 'next-100' ? v : null;
+  return v === 'all-achievements' || v === 'next-100' || v === 'discover' ? v : null;
 }
 
 /**
@@ -150,7 +153,53 @@ function backLabelFor(from: string | null): string {
   if (from === 'game') return 'Back to game';
   if (from === 'view:next-100') return 'Back to Next 100%';
   if (from === 'view:all-achievements') return 'Back to your achievements';
-  return 'Back to library';
+  if (from === 'view:discover') return 'Back to Discover';
+  return 'Back to profile';
+}
+
+function NavLink({
+  onClick,
+  icon,
+  label,
+}: {
+  onClick: () => void;
+  icon: ReactNode;
+  label: string;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-slate-300 hover:bg-slate-800 hover:text-slate-100"
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function MobileNavLink({
+  onClick,
+  icon,
+  label,
+  close,
+}: {
+  onClick: () => void;
+  icon: ReactNode;
+  label: string;
+  close: () => void;
+}) {
+  return (
+    <button
+      onClick={() => {
+        close();
+        onClick();
+      }}
+      className="flex items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm text-slate-300 hover:bg-slate-800 hover:text-slate-100"
+    >
+      {icon}
+      {label}
+    </button>
+  );
 }
 
 export function App() {
@@ -162,7 +211,7 @@ export function App() {
   const [syncing, setSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState<SyncResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // Refs keep the sync loop reachable from the mount effect without making it
   // re-run when progress changes, and guarantee a single loop per tab.
@@ -336,9 +385,44 @@ export function App() {
     setView(null);
   }, []);
 
+  const openDiscover = useCallback(() => {
+    const nextFrom = selectedAppId !== null
+      ? 'game'
+      : view === null
+        ? 'library'
+        : `view:${view}`;
+    const params = new URLSearchParams(window.location.search);
+    params.set(VIEW_PARAM, 'discover');
+    params.delete(GAME_PARAM);
+    window.history.pushState({ view: 'discover', from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
+    setSelectedAppId(null);
+    setFrom(nextFrom);
+    setView('discover');
+  }, [selectedAppId, view]);
+
+  const closeDiscover = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    params.delete(VIEW_PARAM);
+    if (window.history.state?.view === 'discover') {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(null, '', params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl());
+    setFrom(null);
+    setView(null);
+  }, []);
+
   const handleSync = useCallback(() => {
     void runSync();
   }, [runSync]);
+
+  const openProfile = useCallback(() => {
+    if (selectedAppId === null && view === null) return;
+    window.history.pushState(null, '', libraryUrl());
+    setSelectedAppId(null);
+    setView(null);
+    setFrom(null);
+  }, [selectedAppId, view]);
 
   const handleLogout = useCallback(async () => {
     await logout();
@@ -351,19 +435,26 @@ export function App() {
     setFrom(null);
   }, []);
 
-  const filteredGames = useMemo(() => {
-    if (!library) return [];
-    const q = query.trim().toLowerCase();
-    if (!q) return library.games;
-    return library.games.filter((g) => g.name.toLowerCase().includes(q));
-  }, [library, query]);
-
   const backLabel = backLabelFor(from);
 
   if (me === undefined) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
-        Loading…
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-950 text-slate-100">
+        {error ? (
+          <>
+            <div className="max-w-md rounded-md border border-red-800 bg-red-950/50 px-4 py-2 text-center text-sm text-red-300">
+              {error}
+            </div>
+            <button
+              onClick={() => window.location.reload()}
+              className="rounded-md border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
+            >
+              Retry
+            </button>
+          </>
+        ) : (
+          <div className="text-slate-400">Loading…</div>
+        )}
       </div>
     );
   }
@@ -372,43 +463,105 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="flex items-center gap-4 border-b border-slate-800 px-6 py-4">
-        {me.avatarUrl && (
-          <img src={me.avatarUrl} alt="" className="h-10 w-10 rounded" />
+      <header className="relative flex items-center gap-2 border-b border-slate-800 px-4 py-3 sm:gap-4 sm:px-6 sm:py-4">
+        <button
+          onClick={() => {
+            setMenuOpen(false);
+            openProfile();
+          }}
+          className="mr-auto flex items-center gap-3 rounded-md px-1 py-1 text-left hover:bg-slate-800"
+          title="Your profile"
+        >
+          {me.avatarUrl && (
+            <img src={me.avatarUrl} alt="" className="h-9 w-9 rounded sm:h-10 sm:w-10" />
+          )}
+          <div className="min-w-0">
+            <div className="truncate font-semibold">{me.username ?? me.steamId}</div>
+            <div className="hidden text-xs text-slate-500 sm:block">{me.steamId}</div>
+          </div>
+        </button>
+
+        <nav className="hidden items-center gap-1 sm:flex">
+          <NavLink
+            onClick={openDiscover}
+            icon={<CompassIcon />}
+            label="Discover"
+          />
+          <NavLink onClick={openNext100} icon={<TargetIcon />} label="Next 100%" />
+          <NavLink
+            onClick={openAllAchievements}
+            icon={<TrophyIcon />}
+            label="Your achievements"
+          />
+          <button
+            onClick={handleSync}
+            disabled={syncing}
+            className="ml-2 flex items-center gap-2 rounded-md bg-sky-600 px-3 py-2 text-sm font-medium hover:bg-sky-500 disabled:opacity-50"
+          >
+            <SyncIcon className={`h-4 w-4 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
+            {syncing
+              ? 'Syncing…'
+              : syncProgress && !syncProgress.complete
+                ? 'Resume sync'
+                : 'Sync library'}
+          </button>
+          <NavLink onClick={handleLogout} icon={<SignOutIcon />} label="Sign out" />
+        </nav>
+
+        <button
+          onClick={() => setMenuOpen((open) => !open)}
+          className="rounded-md border border-slate-700 p-2 hover:bg-slate-800 sm:hidden"
+          aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={menuOpen}
+        >
+          {menuOpen ? <CloseIcon className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}
+        </button>
+
+        {menuOpen && (
+          <div className="absolute inset-x-0 top-full z-20 border-b border-slate-800 bg-slate-950 p-3 shadow-lg sm:hidden">
+            <nav className="flex flex-col gap-1">
+              <MobileNavLink
+                onClick={openDiscover}
+                icon={<CompassIcon />}
+                label="Discover"
+                close={() => setMenuOpen(false)}
+              />
+              <MobileNavLink
+                onClick={openNext100}
+                icon={<TargetIcon />}
+                label="Next 100%"
+                close={() => setMenuOpen(false)}
+              />
+              <MobileNavLink
+                onClick={openAllAchievements}
+                icon={<TrophyIcon />}
+                label="Your achievements"
+                close={() => setMenuOpen(false)}
+              />
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  handleSync();
+                }}
+                disabled={syncing}
+                className="mt-1 flex items-center gap-3 rounded-md bg-sky-600 px-3 py-2.5 text-sm font-medium hover:bg-sky-500 disabled:opacity-50"
+              >
+                <SyncIcon className={`h-4 w-4 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
+                {syncing
+                  ? 'Syncing…'
+                  : syncProgress && !syncProgress.complete
+                    ? 'Resume sync'
+                    : 'Sync library'}
+              </button>
+              <MobileNavLink
+                onClick={handleLogout}
+                icon={<SignOutIcon />}
+                label="Sign out"
+                close={() => setMenuOpen(false)}
+              />
+            </nav>
+          </div>
         )}
-        <div className="mr-auto">
-          <div className="font-semibold">{me.username ?? me.steamId}</div>
-          <div className="text-xs text-slate-500">{me.steamId}</div>
-        </div>
-        <button
-          onClick={openNext100}
-          className="rounded-md border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
-        >
-          Next 100%
-        </button>
-        <button
-          onClick={openAllAchievements}
-          className="rounded-md border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
-        >
-          Your achievements
-        </button>
-        <button
-          onClick={handleSync}
-          disabled={syncing}
-          className="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500 disabled:opacity-50"
-        >
-          {syncing
-            ? 'Syncing…'
-            : syncProgress && !syncProgress.complete
-              ? 'Resume sync'
-              : 'Sync library'}
-        </button>
-        <button
-          onClick={handleLogout}
-          className="rounded-md border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
-        >
-          Sign out
-        </button>
       </header>
 
       <main className="mx-auto max-w-5xl px-6 py-8">
@@ -464,71 +617,12 @@ export function App() {
             onOpenGame={openGame}
             backLabel={backLabel}
           />
+        ) : view === 'discover' ? (
+          <DiscoverPage onBack={closeDiscover} backLabel={backLabel} />
         ) : selectedAppId !== null ? (
           <GameDetail appid={selectedAppId} onBack={closeGame} backLabel={backLabel} />
-        ) : !library || library.count === 0 ? (
-          <div className="rounded-lg border border-slate-800 p-10 text-center text-slate-400">
-            No library data yet. Click <span className="text-slate-200">Sync library</span> to
-            import your Steam games.
-          </div>
         ) : (
-          <>
-            <div className="mb-4 flex flex-wrap items-center gap-3">
-              <div className="text-sm text-slate-500">
-                {filteredGames.length} of {library.count} game{library.count === 1 ? '' : 's'}
-              </div>
-              <SearchInput
-                value={query}
-                onChange={setQuery}
-                placeholder="Search your library…"
-              />
-            </div>
-            {filteredGames.length === 0 ? (
-              <div className="rounded-lg border border-slate-800 p-8 text-center text-slate-400">
-                No games match “{query}”.
-              </div>
-            ) : (
-              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {filteredGames.map((game) => (
-                  <li key={game.appid}>
-                    <a
-                      href={`?${GAME_PARAM}=${game.appid}`}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        openGame(game.appid);
-                      }}
-                      className="block w-full overflow-hidden rounded-lg border border-slate-800 bg-slate-900 text-left transition hover:border-slate-600"
-                    >
-                      <HeaderImage
-                        src={game.headerUrl}
-                        alt={game.name}
-                        className="w-full"
-                      />
-                      <div className="p-3">
-                        <div className="truncate font-medium" title={game.name}>
-                          {game.name}
-                        </div>
-                        <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
-                          <span>{formatPlaytime(game.playtimeMinutes)}</span>
-                          <span>
-                            {game.completionPct === null
-                              ? '—'
-                              : `${game.unlockedCount}/${game.totalCount} (${game.completionPct}%)`}
-                          </span>
-                        </div>
-                        <div className="mt-2 h-1.5 overflow-hidden rounded bg-slate-800">
-                          <div
-                            className="h-full bg-sky-500"
-                            style={{ width: `${game.completionPct ?? 0}%` }}
-                          />
-                        </div>
-                      </div>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+          <ProfilePage library={library} onOpenGame={openGame} />
         )}
       </main>
     </div>

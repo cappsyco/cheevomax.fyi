@@ -58,7 +58,32 @@ export async function fetchLibrary(): Promise<Library> {
   return json<Library>(await fetch('/api/library'));
 }
 
-export type PlayedFilter = 'never' | 'played' | 'all';
+export interface RarestUnlock {
+  appid: number;
+  gameName: string;
+  displayName: string | null;
+  icon: string | null;
+  globalPct: number | null;
+  tier: Tier | null;
+  unlockedAt: number | null;
+}
+
+export interface ProfileSummary {
+  games: number;
+  completedGames: number;
+  playtimeMinutes: number;
+  unlocked: number;
+  totalAchievements: number;
+  completionPct: number | null;
+  tiers: Record<Tier, number>;
+  rarestUnlock: RarestUnlock | null;
+}
+
+export async function fetchProfile(): Promise<ProfileSummary> {
+  return json<ProfileSummary>(await fetch('/api/profile'));
+}
+
+export type Next100Filter = 'never' | 'played' | 'all' | 'foryou';
 
 export interface Next100Game {
   appid: number;
@@ -74,6 +99,7 @@ export interface Next100Game {
   totalDifficulty: number;
   hardestTier: Tier;
   tiers: Record<Tier, number>;
+  match?: number;
 }
 
 export interface Next100UnscoredGame {
@@ -86,20 +112,25 @@ export interface Next100UnscoredGame {
   totalCount: number;
   completionPct: number | null;
   remaining: number;
+  match?: number;
 }
 
 export interface Next100Response {
-  filter: PlayedFilter;
+  filter: Next100Filter;
   count: number;
   games: Next100Game[];
   unscoredGames: Next100UnscoredGame[];
   completedCount: number;
   unobtainableHidden: number;
+  profileCount?: number;
+  matchFloor?: number;
 }
 
-export async function fetchNext100(played: PlayedFilter): Promise<Next100Response> {
+export async function fetchNext100(
+  filter: Next100Filter = 'all',
+): Promise<Next100Response> {
   return json<Next100Response>(
-    await fetch(`/api/library/next-100?played=${encodeURIComponent(played)}`),
+    await fetch(`/api/library/next-100?filter=${encodeURIComponent(filter)}`),
   );
 }
 
@@ -179,7 +210,6 @@ export async function fetchAllAchievements(): Promise<AllAchievementsResponse> {
 export async function syncLibrary(): Promise<SyncResult> {
   return json<SyncResult>(await fetch('/api/library/sync', { method: 'POST' }));
 }
-
 export async function fetchCurrentLibrarySync(): Promise<SyncResult | null> {
   return json<SyncResult | null>(await fetch('/api/library/sync/current'));
 }
@@ -190,6 +220,31 @@ export async function advanceLibrarySync(jobId: string): Promise<SyncResult> {
       method: 'POST',
     }),
   );
+}
+
+export interface DiscoverGame {
+  appid: number;
+  name: string;
+  headerUrl: string;
+  iconUrl: string | null;
+  releaseDate: string | null;
+  tagScore: number;
+  textScore: number | null;
+  score: number;
+  becauseAppid: number;
+  becauseName: string;
+  tags: string[];
+}
+
+export interface DiscoverResponse {
+  count: number;
+  games: DiscoverGame[];
+  refreshing?: boolean;
+}
+
+export async function fetchDiscover(refresh = true): Promise<DiscoverResponse> {
+  const qs = refresh ? '' : '?refresh=0';
+  return json<DiscoverResponse>(await fetch(`/api/discover${qs}`));
 }
 
 export async function logout(): Promise<void> {

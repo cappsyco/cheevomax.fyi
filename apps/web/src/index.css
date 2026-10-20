@@ -1,5 +1,18 @@
 @import 'tailwindcss';
 
+/* The app paints bg-slate-950 on its root container; mirror it on the document
+ * so overscroll/rubber-band areas don't flash the browser's white default. */
+:root {
+  color-scheme: dark;
+  background-color: var(--color-slate-950);
+}
+
+html,
+body {
+  background-color: var(--color-slate-950);
+  overscroll-behavior-y: none;
+}
+
 /* Anything clickable — links (including their contents), buttons and their
  * contents, and click-activated form controls — shows the pointer cursor.
  * Text inputs keep the default caret. */

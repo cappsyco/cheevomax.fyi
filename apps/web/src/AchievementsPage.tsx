@@ -143,7 +143,13 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
                       <td className="px-3 py-2">
                         <div className="flex items-center gap-2">
                           {a.icon ? (
-                            <img src={a.icon} alt="" className="h-8 w-8 rounded" />
+                            <img
+                              src={a.icon}
+                              alt=""
+                              className="h-8 w-8 rounded"
+                              loading="lazy"
+                              decoding="async"
+                            />
                           ) : null}
                           <div>
                             <div className="font-medium">{a.displayName ?? a.apiName}</div>
