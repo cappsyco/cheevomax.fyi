@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { and, eq, isNull, or, gt, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, or, gt, sql, type SQL } from 'drizzle-orm';
 import {
   achievementStats,
   DEFAULT_TIERS,
@@ -89,36 +89,61 @@ export function registerProfileRoutes(app: FastifyInstance, deps: Deps): void {
     for (const band of tierBands()) tiers[band.tier] = 0;
     for (const row of tierRows) tiers[row.tier] = Number(row.n);
 
-    // Marquee: the rarest achievement the user has actually unlocked.
-    const [rarest] = await deps.db
-      .select({
-        appid: userAchievements.appid,
-        apiName: userAchievements.achievementApiName,
-        gameName: games.name,
-        displayName: achievementStats.displayName,
-        icon: achievementStats.icon,
-        globalPct: achievementStats.globalPct,
-        finalDifficulty: achievementStats.finalDifficulty,
-        unlockedAt: userAchievements.unlockedAt,
-      })
-      .from(userAchievements)
-      .innerJoin(
-        achievementStats,
-        and(
-          eq(achievementStats.appid, userAchievements.appid),
-          eq(achievementStats.achievementApiName, userAchievements.achievementApiName),
-        ),
-      )
-      .leftJoin(games, eq(games.appid, userAchievements.appid))
-      .where(
-        and(
-          eq(userAchievements.userId, user.id),
-          eq(userAchievements.unlocked, 1),
-          sql`${achievementStats.globalPct} is not null`,
-        ),
-      )
+    // Marquee achievements the user has actually unlocked: the rarest by Steam
+    // global %, and the hardest by our own corpus-anchored ranking.
+    const marqueeBase = (extra: SQL) =>
+      deps.db
+        .select({
+          appid: userAchievements.appid,
+          apiName: userAchievements.achievementApiName,
+          gameName: games.name,
+          displayName: achievementStats.displayName,
+          icon: achievementStats.icon,
+          globalPct: achievementStats.globalPct,
+          finalDifficulty: achievementStats.finalDifficulty,
+          unlockedAt: userAchievements.unlockedAt,
+        })
+        .from(userAchievements)
+        .innerJoin(
+          achievementStats,
+          and(
+            eq(achievementStats.appid, userAchievements.appid),
+            eq(achievementStats.achievementApiName, userAchievements.achievementApiName),
+          ),
+        )
+        .leftJoin(games, eq(games.appid, userAchievements.appid))
+        .where(
+          and(
+            eq(userAchievements.userId, user.id),
+            eq(userAchievements.unlocked, 1),
+            extra,
+          ),
+        );
+
+    const [rarest] = await marqueeBase(sql`${achievementStats.globalPct} is not null`)
       .orderBy(achievementStats.globalPct)
       .limit(1);
+
+    const [hardest] = await marqueeBase(sql`${achievementStats.finalDifficulty} is not null`)
+      .orderBy(desc(achievementStats.finalDifficulty))
+      .limit(1);
+
+    const toMarquee = (row: typeof rarest) =>
+      row
+        ? {
+            appid: row.appid,
+            gameName: row.gameName ?? `App ${row.appid}`,
+            displayName: row.displayName,
+            icon: row.icon,
+            globalPct: row.globalPct,
+            difficulty: row.finalDifficulty,
+            tier:
+              row.finalDifficulty == null
+                ? null
+                : tierForScore(row.finalDifficulty),
+            unlockedAt: row.unlockedAt,
+          }
+        : null;
 
     const unlocked = Number(libraryRow?.unlocked ?? 0);
     const totalAchievements = Number(libraryRow?.totalAchievements ?? 0);
@@ -133,20 +158,8 @@ export function registerProfileRoutes(app: FastifyInstance, deps: Deps): void {
       completionPct:
         totalAchievements > 0 ? Math.round((unlocked / totalAchievements) * 100) : null,
       tiers,
-      rarestUnlock: rarest
-        ? {
-            appid: rarest.appid,
-            gameName: rarest.gameName ?? `App ${rarest.appid}`,
-            displayName: rarest.displayName,
-            icon: rarest.icon,
-            globalPct: rarest.globalPct,
-            tier:
-              rarest.finalDifficulty == null
-                ? null
-                : tierForScore(rarest.finalDifficulty),
-            unlockedAt: rarest.unlockedAt,
-          }
-        : null,
+      rarestUnlock: toMarquee(rarest),
+      hardestUnlock: toMarquee(hardest),
     });
   });
 }

@@ -101,16 +101,31 @@ function TierBreakdown({ tiers }: { tiers: Record<Tier, number> }) {
   );
 }
 
-function RarestUnlockCard({ unlock }: { unlock: ProfileSummary['rarestUnlock'] }) {
+function MarqueeCard({
+  title,
+  subtitle,
+  unlock,
+  stat,
+}: {
+  title: string;
+  subtitle: string;
+  unlock: ProfileSummary['rarestUnlock'];
+  stat: string | null;
+}) {
   if (!unlock) return null;
   return (
     <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
-      <div className="mb-3 text-xs uppercase tracking-wide text-slate-500">
-        Rarest unlock
-      </div>
+      <div className="text-xs uppercase tracking-wide text-slate-500">{title}</div>
+      <div className="mb-3 text-xs text-slate-600">{subtitle}</div>
       <div className="flex items-center gap-3">
         {unlock.icon && (
-          <img src={unlock.icon} alt="" className="h-12 w-12 shrink-0 rounded" />
+          <img
+            src={unlock.icon}
+            alt=""
+            className="h-12 w-12 shrink-0 rounded"
+            loading="lazy"
+            decoding="async"
+          />
         )}
         <div className="min-w-0">
           <div className="truncate font-medium" title={unlock.displayName ?? ''}>
@@ -125,9 +140,7 @@ function RarestUnlockCard({ unlock }: { unlock: ProfileSummary['rarestUnlock'] }
                 {unlock.tier}
               </span>
             )}
-            {unlock.globalPct != null && (
-              <span className="text-slate-400">{unlock.globalPct}% of players have this</span>
-            )}
+            {stat && <span className="text-slate-400">{stat}</span>}
           </div>
         </div>
       </div>
@@ -226,9 +239,28 @@ export function ProfilePage({
             />
           </div>
 
-          <div className="mb-6 grid gap-3 lg:grid-cols-2">
+          <div className="mb-6 grid gap-3 lg:grid-cols-3">
             <TierBreakdown tiers={summary.tiers} />
-            <RarestUnlockCard unlock={summary.rarestUnlock} />
+            <MarqueeCard
+              title="Rarest unlock"
+              subtitle="fewest players have this"
+              unlock={summary.rarestUnlock}
+              stat={
+                summary.rarestUnlock?.globalPct != null
+                  ? `${summary.rarestUnlock.globalPct}% of players have this`
+                  : null
+              }
+            />
+            <MarqueeCard
+              title="Hardest unlock"
+              subtitle="top of our difficulty ranking"
+              unlock={summary.hardestUnlock}
+              stat={
+                summary.hardestUnlock?.difficulty != null
+                  ? `difficulty ${summary.hardestUnlock.difficulty.toFixed(0)}/100`
+                  : null
+              }
+            />
           </div>
         </>
       )}

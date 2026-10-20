@@ -64,6 +64,7 @@ export interface RarestUnlock {
   displayName: string | null;
   icon: string | null;
   globalPct: number | null;
+  difficulty: number | null;
   tier: Tier | null;
   unlockedAt: number | null;
 }
@@ -77,6 +78,7 @@ export interface ProfileSummary {
   completionPct: number | null;
   tiers: Record<Tier, number>;
   rarestUnlock: RarestUnlock | null;
+  hardestUnlock: RarestUnlock | null;
 }
 
 export async function fetchProfile(): Promise<ProfileSummary> {
