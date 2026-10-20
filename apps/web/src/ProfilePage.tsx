@@ -69,14 +69,44 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: s
   );
 }
 
-function TierBreakdown({ tiers }: { tiers: Record<Tier, number> }) {
+function CompletionTierCard({
+  completionPct,
+  unlocked,
+  totalAchievements,
+  tiers,
+}: {
+  completionPct: number | null;
+  unlocked: number;
+  totalAchievements: number;
+  tiers: Record<Tier, number>;
+}) {
   const total = TIERS.reduce((sum, t) => sum + (tiers[t] ?? 0), 0);
   return (
     <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
-      <div className="mb-3 text-xs uppercase tracking-wide text-slate-500">
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="text-xs uppercase tracking-wide text-slate-500">
+          Overall completion
+        </div>
+        <div className="text-lg font-semibold tabular-nums">
+          {completionPct == null ? '—' : `${completionPct}%`}
+        </div>
+      </div>
+
+      <div className="mt-2 h-2 overflow-hidden rounded bg-slate-800">
+        <div
+          className="h-full bg-sky-500"
+          style={{ width: `${completionPct ?? 0}%` }}
+        />
+      </div>
+      <div className="mt-1 text-xs text-slate-500">
+        {unlocked.toLocaleString()} of {totalAchievements.toLocaleString()} achievements
+        unlocked
+      </div>
+
+      <div className="mt-4 text-xs uppercase tracking-wide text-slate-500">
         Unlocked by difficulty
       </div>
-      <div className="mb-3 flex h-2 overflow-hidden rounded bg-slate-800">
+      <div className="mt-2 flex h-2 overflow-hidden rounded bg-slate-800">
         {TIERS.map((t) => {
           const value = tiers[t] ?? 0;
           const pct = total > 0 ? (value / total) * 100 : 0;
@@ -86,7 +116,7 @@ function TierBreakdown({ tiers }: { tiers: Record<Tier, number> }) {
           );
         })}
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="mt-2 flex flex-wrap gap-2">
         {TIERS.map((t) => (
           <span
             key={t}
@@ -209,7 +239,7 @@ export function ProfilePage({
 
       {summary && (
         <>
-          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatCard
               label="Games"
               value={summary.games.toLocaleString()}
@@ -225,22 +255,18 @@ export function ProfilePage({
               value={summary.unlocked.toLocaleString()}
               sub={`of ${summary.totalAchievements.toLocaleString()} tracked`}
             />
-            <StatCard
-              label="Overall completion"
-              value={summary.completionPct == null ? '—' : `${summary.completionPct}%`}
-              sub="all achievements unlocked"
+          </div>
+
+          <div className="mb-4">
+            <CompletionTierCard
+              completionPct={summary.completionPct}
+              unlocked={summary.unlocked}
+              totalAchievements={summary.totalAchievements}
+              tiers={summary.tiers}
             />
           </div>
 
-          <div className="mb-4 h-2 overflow-hidden rounded bg-slate-800">
-            <div
-              className="h-full bg-sky-500"
-              style={{ width: `${summary.completionPct ?? 0}%` }}
-            />
-          </div>
-
-          <div className="mb-6 grid gap-3 lg:grid-cols-3">
-            <TierBreakdown tiers={summary.tiers} />
+          <div className="mb-6 grid gap-3 sm:grid-cols-2">
             <MarqueeCard
               title="Rarest unlock"
               subtitle="fewest players have this"
