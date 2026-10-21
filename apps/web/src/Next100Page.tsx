@@ -4,6 +4,7 @@ import {
   type Next100Filter,
   type Next100Response,
 } from './api';
+import { ArrowLeftIcon } from './icons';
 
 const FILTERS: Array<{ value: Next100Filter; label: string }> = [
   { value: 'all', label: 'All games' },
@@ -147,9 +148,10 @@ export function Next100Page({
           event.preventDefault();
           onBack();
         }}
-        className="mb-4 inline-block rounded-md border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-sm leading-none hover:bg-slate-800"
       >
-        ← {backLabel}
+        <ArrowLeftIcon className="h-4 w-4 shrink-0" />
+        <span className="leading-none">{backLabel}</span>
       </a>
 
       <h1 className="mb-4 text-2xl font-semibold">Next to 100%</h1>

@@ -2,6 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { config, discoverFor, refreshDiscover } from '@cheevomax/shared';
 import { requireUser } from './me';
 import type { Deps } from '../deps';
+import { and, eq } from 'drizzle-orm';
+import { discoverBlacklist, discoverProfileBlacklist } from '@cheevomax/shared';
 
 /**
  * Discover: unowned games ranked by similarity to the user's completed games.
@@ -54,5 +56,69 @@ export function registerDiscoverRoutes(app: FastifyInstance, deps: Deps): void {
       games,
       refreshing: refreshingNow,
     });
+  });
+
+  app.post('/api/discover/blacklist', async (request, reply) => {
+    const user = await requireUser(deps, request, reply);
+    if (!user) return;
+    const body = request.body as { appid?: number };
+    const appid = Number(body.appid);
+    if (!Number.isInteger(appid) || appid <= 0) {
+      reply.code(400).send({ error: 'bad_request' });
+      return;
+    }
+    const now = Date.now();
+    await deps.db
+      .insert(discoverBlacklist)
+      .values({ userId: user.id, appid, createdAt: now })
+      .onDuplicateKeyUpdate({ set: { createdAt: now } });
+    reply.send({ ok: true });
+  });
+
+  app.delete('/api/discover/blacklist/:appid', async (request, reply) => {
+    const user = await requireUser(deps, request, reply);
+    if (!user) return;
+    const params = request.params as { appid?: string };
+    const appid = Number(params.appid);
+    if (!Number.isInteger(appid) || appid <= 0) {
+      reply.code(400).send({ error: 'bad_request' });
+      return;
+    }
+    await deps.db
+      .delete(discoverBlacklist)
+      .where(and(eq(discoverBlacklist.userId, user.id), eq(discoverBlacklist.appid, appid)));
+    reply.send({ ok: true });
+  });
+
+  app.post('/api/discover/profile-blacklist', async (request, reply) => {
+    const user = await requireUser(deps, request, reply);
+    if (!user) return;
+    const body = request.body as { appid?: number };
+    const appid = Number(body.appid);
+    if (!Number.isInteger(appid) || appid <= 0) {
+      reply.code(400).send({ error: 'bad_request' });
+      return;
+    }
+    const now = Date.now();
+    await deps.db
+      .insert(discoverProfileBlacklist)
+      .values({ userId: user.id, appid, createdAt: now })
+      .onDuplicateKeyUpdate({ set: { createdAt: now } });
+    reply.send({ ok: true });
+  });
+
+  app.delete('/api/discover/profile-blacklist/:appid', async (request, reply) => {
+    const user = await requireUser(deps, request, reply);
+    if (!user) return;
+    const params = request.params as { appid?: string };
+    const appid = Number(params.appid);
+    if (!Number.isInteger(appid) || appid <= 0) {
+      reply.code(400).send({ error: 'bad_request' });
+      return;
+    }
+    await deps.db
+      .delete(discoverProfileBlacklist)
+      .where(and(eq(discoverProfileBlacklist.userId, user.id), eq(discoverProfileBlacklist.appid, appid)));
+    reply.send({ ok: true });
   });
 }

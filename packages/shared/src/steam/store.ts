@@ -14,10 +14,13 @@ export interface StoreAppDetails {
   headerImage: string | null;
   capsuleImage: string | null;
   releaseDate: string | null;
+  /** Steam flags unreleased titles with `release_date.coming_soon`. */
+  comingSoon: boolean;
   genres: string[];
   type: string | null;
   /** Store reports a "Steam Achievements" category. */
   hasAchievements: boolean;
+  reviewSummary: string | null;
 }
 
 export interface StoreClientOptions {
@@ -43,7 +46,7 @@ interface AppDetailsPayload {
       type?: string;
       header_image?: string;
       capsule_image?: string;
-      release_date?: { date?: string };
+      release_date?: { date?: string; coming_soon?: boolean };
       genres?: Array<{ description?: string }>;
       categories?: Array<{ description?: string }>;
     };
@@ -65,11 +68,13 @@ function mapAppDetails(appid: number, payload: AppDetailsPayload): StoreAppDetai
     headerImage: data.header_image ?? null,
     capsuleImage: data.capsule_image ?? null,
     releaseDate: data.release_date?.date ?? null,
+    comingSoon: data.release_date?.coming_soon === true,
     genres: (data.genres ?? [])
       .map((g) => g.description)
       .filter((g): g is string => typeof g === 'string' && g.length > 0),
     type: data.type ?? null,
     hasAchievements: categories.includes('Steam Achievements'),
+    reviewSummary: null,
   };
 }
 

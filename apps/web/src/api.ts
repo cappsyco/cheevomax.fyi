@@ -259,3 +259,39 @@ export async function logout(): Promise<void> {
 export function login(): void {
   window.location.href = '/auth/steam';
 }
+
+export async function blacklistDiscoverAppid(appid: number): Promise<void> {
+  const response = await fetch('/api/discover/blacklist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ appid }),
+  });
+  await json(response);
+}
+
+export async function unblacklistDiscoverAppid(appid: number): Promise<void> {
+  const response = await fetch(`/api/discover/blacklist/${appid}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  await json(response);
+}
+
+export async function blacklistDiscoverProfile(appid: number): Promise<void> {
+  const response = await fetch('/api/discover/profile-blacklist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ appid }),
+  });
+  await json(response);
+}
+
+export async function unblacklistDiscoverProfile(appid: number): Promise<void> {
+  const response = await fetch(`/api/discover/profile-blacklist/${appid}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  await json(response);
+}

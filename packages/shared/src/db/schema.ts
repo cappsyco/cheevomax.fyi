@@ -171,6 +171,34 @@ export const userAchievements = mysqlTable(
   ],
 );
 
+export const discoverBlacklist = mysqlTable(
+  'discover_blacklist',
+  {
+    id: int('id').autoincrement().primaryKey(),
+    userId: int('user_id')
+      .notNull()
+      .references(() => users.id),
+    /** Appid of a candidate to hide from discover results. */
+    appid: int('appid').notNull(),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [uniqueIndex('uq_discover_blacklist').on(t.userId, t.appid)],
+);
+
+export const discoverProfileBlacklist = mysqlTable(
+  'discover_profile_blacklist',
+  {
+    id: int('id').autoincrement().primaryKey(),
+    userId: int('user_id')
+      .notNull()
+      .references(() => users.id),
+    /** Appid of a completed game that should not influence discover matching. */
+    appid: int('appid').notNull(),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [uniqueIndex('uq_discover_profile_blacklist').on(t.userId, t.appid)],
+);
+
 export const librarySyncJobs = mysqlTable('library_sync_jobs', {
   jobId: varchar('job_id', { length: 36 }).primaryKey(),
   userId: int('user_id').notNull().references(() => users.id),

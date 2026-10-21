@@ -5,6 +5,7 @@ import {
   type GameAchievements,
   type Tier,
 } from './api';
+import { ArrowLeftIcon } from './icons';
 import { HeaderImage } from './HeaderImage';
 
 const TIERS: Tier[] = ['Bronze', 'Silver', 'Gold', 'Diamond'];
@@ -158,9 +159,10 @@ export function GameDetail({
           event.preventDefault();
           onBack();
         }}
-        className="mb-4 inline-block rounded-md border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-sm leading-none hover:bg-slate-800"
       >
-        ← {backLabel}
+        <ArrowLeftIcon className="h-4 w-4 shrink-0" />
+        <span className="leading-none">{backLabel}</span>
       </a>
 
       {error && (

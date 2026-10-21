@@ -1,25 +1,53 @@
 import { useEffect, useState } from 'react';
-import { fetchDiscover, type DiscoverGame, type DiscoverResponse } from './api';
+import { blacklistDiscoverAppid, blacklistDiscoverProfile, fetchDiscover, type DiscoverGame, type DiscoverResponse } from './api';
+import { ArrowLeftIcon } from './icons';
 
 function MatchBadge({ value }: { value: number }) {
   const pct = Math.round(value * 100);
+  let label = 'Low match';
+  let barColor = 'bg-slate-400';
+  if (pct >= 80) {
+    label = 'Great match';
+    barColor = 'bg-emerald-400';
+  } else if (pct >= 60) {
+    label = 'Good match';
+    barColor = 'bg-emerald-500';
+  } else if (pct >= 40) {
+    label = 'Solid match';
+    barColor = 'bg-cyan-400';
+  } else if (pct >= 25) {
+    label = 'Decent match';
+    barColor = 'bg-sky-400';
+  }
   return (
-    <div className="flex items-center gap-2">
-      <div className="h-1.5 w-16 overflow-hidden rounded bg-slate-800">
-        <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
+    <div className="flex flex-col items-end gap-1 text-right">
+      <span className="text-xs text-slate-300">{label}</span>
+      <div className="flex items-center gap-2">
+        <div className="h-1.5 w-16 overflow-hidden rounded bg-slate-800">
+          <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
+        </div>
+        <span className="text-xs tabular-nums text-slate-400">{pct}%</span>
       </div>
-      <span className="text-xs tabular-nums text-slate-300">{pct}</span>
     </div>
   );
 }
 
-function DiscoverRow({ game }: { game: DiscoverGame }) {
+function DiscoverRow({
+  game,
+  onHide,
+  onIgnoreSource,
+}: {
+  game: DiscoverGame;
+  onHide: (appid: number) => void;
+  onIgnoreSource: (appid: number, name: string) => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-900/40 p-3 hover:bg-slate-900">
+    <div className="relative flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-900/40 p-3 hover:bg-slate-900">
       <img
         src={game.headerUrl}
         alt=""
-        className="h-12 w-20 shrink-0 rounded object-cover"
+        className="h-20 w-[171px] shrink-0 rounded object-contain bg-slate-950"
         loading="lazy"
         decoding="async"
       />
@@ -50,7 +78,45 @@ function DiscoverRow({ game }: { game: DiscoverGame }) {
           </div>
         )}
       </div>
-      <MatchBadge value={game.score} />
+      <div className="flex items-center gap-3">
+        <div className="relative">
+          <button
+            type="button"
+            className="rounded px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label="More actions"
+          >
+            ⋮
+          </button>
+          {menuOpen && (
+            <div
+              className="absolute right-0 top-8 z-10 w-56 rounded-md border border-slate-700 bg-slate-900 shadow-lg"
+              onMouseLeave={() => setMenuOpen(false)}
+            >
+              <button
+                type="button"
+                className="w-full px-3 py-2 text-left text-xs text-slate-200 hover:bg-slate-800"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onHide(game.appid);
+                }}
+              >
+                Hide this recommendation
+              </button>
+              <button
+                type="button"
+                className="w-full px-3 py-2 text-left text-xs text-slate-200 hover:bg-slate-800"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onIgnoreSource(game.becauseAppid, game.becauseName);
+                }}
+              >
+                Don&apos;t match on {game.becauseName}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -65,6 +131,20 @@ export function DiscoverPage({
   const [data, setData] = useState<DiscoverResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const load = () => {
+    setLoading(true);
+    setError(null);
+    fetchDiscover()
+      .then((res) => {
+        setData(res);
+        setLoading(false);
+      })
+      .catch((e) => {
+        setError((e as Error).message);
+        setLoading(false);
+      });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -86,6 +166,24 @@ export function DiscoverPage({
     };
   }, []);
 
+  const hideGame = async (appid: number) => {
+    try {
+      await blacklistDiscoverAppid(appid);
+      setData((d) => (d ? { ...d, games: d.games.filter((g) => g.appid !== appid), count: d.games.filter((g) => g.appid !== appid).length } : d));
+    } catch {
+      // ignore
+    }
+  };
+
+  const ignoreSource = async (appid: number) => {
+    try {
+      await blacklistDiscoverProfile(appid);
+      load();
+    } catch {
+      // ignore
+    }
+  };
+
   return (
     <div>
       <a
@@ -94,9 +192,10 @@ export function DiscoverPage({
           event.preventDefault();
           onBack();
         }}
-        className="mb-4 inline-block rounded-md border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-sm leading-none hover:bg-slate-800"
       >
-        ← {backLabel}
+        <ArrowLeftIcon className="h-4 w-4 shrink-0" />
+        <span className="leading-none">{backLabel}</span>
       </a>
 
       <h1 className="mb-1 text-2xl font-semibold">Discover</h1>
@@ -131,9 +230,9 @@ export function DiscoverPage({
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {data.games.map((game) => (
-                <DiscoverRow key={game.appid} game={game} />
-              ))}
+          {data.games.map((game) => (
+            <DiscoverRow key={game.appid} game={game} onHide={hideGame} onIgnoreSource={ignoreSource} />
+          ))}
             </div>
           )}
         </>

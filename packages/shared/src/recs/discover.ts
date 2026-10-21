@@ -14,6 +14,8 @@ import { and, count, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzl
 import type { Db } from '../db/client';
 import {
   achievementStats,
+  discoverBlacklist,
+  discoverProfileBlacklist,
   games,
   steamTags,
   userAchievements,
@@ -21,6 +23,7 @@ import {
 } from '../db/schema';
 import type { StoreClient } from '../steam/store';
 import type { StoreTagsClient } from '../steam/store-tags';
+import { parseReviewSummary, reviewMeetsMinimum } from '../steam/store-tags';
 import { buildGameDoc, buildIdf, tasteScores, weightDocs } from './taste';
 import { scoreTagTaste } from './tagTaste';
 
@@ -163,6 +166,8 @@ async function seedCandidates(
  * Games the store reports as having no Steam Achievements are skipped and
  * recorded as `total_achievements = 0` (the "confirmed none" convention) so
  * they are excluded from ranking and never re-resolved.
+ * Demos, unreleased (coming soon), and games below "Mostly Positive" are
+ * also excluded.
  *
  * Returns the appids that are viable candidates (have achievements).
  * The comma-list appdetails endpoint is unreliable (returns unparseable
@@ -174,14 +179,20 @@ async function resolveCandidates(
 ): Promise<number[]> {
   if (candidates.length === 0) return [];
   const existing = await deps.db
-    .select({ appid: games.appid, total: games.totalAchievements })
+    .select({ appid: games.appid, total: games.totalAchievements, name: games.name })
     .from(games)
     .where(inArray(games.appid, candidates));
   const known = new Set(existing.map((r) => r.appid));
   const missing = candidates.filter((id) => !known.has(id));
   // Previously-resolved rows with 0 achievements are permanently excluded.
   const viableKnown = existing
-    .filter((r) => r.total === null || (r.total ?? 0) > 0)
+    .filter((r) => {
+      if (r.total === 0) return false;
+      const name = r.name?.toLowerCase() ?? '';
+      if (name.includes(' demo')) return false;
+      if (name.endsWith('demo')) return false;
+      return r.total === null || (r.total ?? 0) > 0;
+    })
     .map((r) => r.appid);
 
   const now = Date.now();
@@ -193,7 +204,19 @@ async function resolveCandidates(
     const results = await Promise.all(
       chunk.map(async (appid) => {
         try {
-          return await deps.store.getAppDetails(appid);
+          const details = await deps.store.getAppDetails(appid);
+          if (!details) return null;
+          if (details.comingSoon) return null;
+          if (details.type === 'demo') return null;
+          let reviewSummary: string | null = null;
+          try {
+            const html = await deps.storeTags.getStorePageHtml(appid);
+            reviewSummary = html ? parseReviewSummary(html) : null;
+          } catch {
+            reviewSummary = null;
+          }
+          if (!reviewMeetsMinimum(reviewSummary)) return null;
+          return details;
         } catch {
           return null;
         }
@@ -240,7 +263,16 @@ export async function refreshDiscover(
   deps: DiscoverDeps,
   userId: number,
 ): Promise<DiscoverProgress> {
-  const profileAppids = await completedGames(deps.db, userId);
+  let profileAppids = await completedGames(deps.db, userId);
+
+  const profileBlacklistRows = await deps.db
+    .select({ appid: discoverProfileBlacklist.appid })
+    .from(discoverProfileBlacklist)
+    .where(eq(discoverProfileBlacklist.userId, userId));
+  if (profileBlacklistRows.length > 0) {
+    const blocked = new Set(profileBlacklistRows.map((r) => r.appid));
+    profileAppids = profileAppids.filter((id) => !blocked.has(id));
+  }
 
   const ownedRows = await deps.db
     .select({ appid: userGameProgress.appid })
@@ -287,7 +319,17 @@ export async function discoverFor(
   userId: number,
   limit = 60,
 ): Promise<DiscoverResult[]> {
-  const profileAppids = await completedGames(db, userId);
+  let profileAppids = await completedGames(db, userId);
+  if (profileAppids.length === 0) return [];
+
+  const profileBlacklistRows = await db
+    .select({ appid: discoverProfileBlacklist.appid })
+    .from(discoverProfileBlacklist)
+    .where(eq(discoverProfileBlacklist.userId, userId));
+  if (profileBlacklistRows.length > 0) {
+    const blocked = new Set(profileBlacklistRows.map((r) => r.appid));
+    profileAppids = profileAppids.filter((id) => !blocked.has(id));
+  }
   if (profileAppids.length === 0) return [];
 
   const ownedRows = await db
@@ -295,6 +337,12 @@ export async function discoverFor(
     .from(userGameProgress)
     .where(eq(userGameProgress.userId, userId));
   const owned = ownedRows.map((r) => r.appid);
+
+  const blacklistedRows = await db
+    .select({ appid: discoverBlacklist.appid })
+    .from(discoverBlacklist)
+    .where(eq(discoverBlacklist.userId, userId));
+  const blacklisted = new Set(blacklistedRows.map((r) => r.appid));
 
   const profileTags = await tagsFor(db, profileAppids);
 
@@ -307,11 +355,13 @@ export async function discoverFor(
         eq(games.source, 'discover'),
         // Exclude games confirmed to have no achievements (0); NULL = unknown.
         or(isNull(games.totalAchievements), ne(games.totalAchievements, 0)),
+        // Skip demos/unreleased that may have been cached before filters existed.
+        sql`${games.name} IS NULL OR (${games.name} NOT LIKE '% Demo' AND ${games.name} NOT LIKE '%demo')`,
         owned.length > 0 ? notInArray(games.appid, owned) : undefined,
       ),
     );
 
-  const candidateAppids = candidateRows.map((r) => r.appid);
+  let candidateAppids = candidateRows.map((r) => r.appid).filter((id) => !blacklisted.has(id));
   if (candidateAppids.length === 0) return [];
 
   const candidateTags = await tagsFor(db, candidateAppids);

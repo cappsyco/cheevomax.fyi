@@ -17,6 +17,39 @@ const DEFAULT_USER_AGENT =
 const TAG_NOISE = new Set(['+', '(?)']);
 
 /**
+ * Review rating order from worst to best. Steam's summary strings vary,
+ * but the meaningful buckets are the ones Steam uses.
+ */
+const REVIEW_ORDER = [
+  'overwhelmingly negative',
+  'very negative',
+  'mostly negative',
+  'negative',
+  'mixed',
+  'positive',
+  'mostly positive',
+  'very positive',
+  'overwhelmingly positive',
+] as const;
+
+const REVIEW_MIN_INDEX = REVIEW_ORDER.indexOf('mostly positive');
+
+export function parseReviewSummary(html: string): string | null {
+  const match = html.match(/class="[^"]*game_review_summary[^"]*"[^>]*>\s*([^<]+)/i)
+    || html.match(/game_review_summary[^>]*>\s*([^<]+)/i);
+  if (!match?.[1]) return null;
+  const text = match[1].trim().toLowerCase();
+  return text.length > 0 ? text : null;
+}
+
+export function reviewMeetsMinimum(summary: string | null): boolean {
+  if (!summary) return true;
+  const idx = REVIEW_ORDER.indexOf(summary as (typeof REVIEW_ORDER)[number]);
+  if (idx === -1) return true;
+  return idx >= REVIEW_MIN_INDEX;
+}
+
+/**
  * Extract store tags from a store page. Tags appear as anchors carrying the
  * `app_tag` class; the first N in the "popular tags" block are the game's
  * most-voted tags followed by any user-specific suggestions. Returns [] when
@@ -85,6 +118,18 @@ export class StoreTagsClient {
     this.countryCode = options.countryCode ?? 'us';
     this.language = options.language ?? 'en';
     this.userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
+  }
+
+  /** Store page HTML for an app, or null on failure. */
+  async getStorePageHtml(appid: number): Promise<string | null> {
+    const url = new URL(`${this.options.baseUrl}/app/${appid}/`);
+    url.searchParams.set('cc', this.countryCode);
+    url.searchParams.set('l', this.language);
+    try {
+      return await this.requestHtml(url);
+    } catch {
+      return null;
+    }
   }
 
   /** Store tags for an app, or [] when the page has none / is unavailable. */
