@@ -38,7 +38,7 @@ jobs:
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_PORT: ${{ secrets.SFTP_PORT }}
-          SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
           SFTP_PRIVATE_KEY: ${{ secrets.SFTP_PRIVATE_KEY }}
           SFTP_KNOWN_HOSTS: ${{ secrets.SFTP_KNOWN_HOSTS }}
           SFTP_APP_REMOTE_PATH: ${{ secrets.SFTP_APP_REMOTE_PATH }}
@@ -46,7 +46,7 @@ jobs:
           set -eu
 
           : "${SFTP_HOST:?Set the SFTP_HOST repository secret}"
-          : "${SFTP_USERNAME:?Set the SFTP_USERNAME repository secret}"
+          : "${SFTP_USER:?Set the SFTP_USER repository secret}"
           : "${SFTP_PRIVATE_KEY:?Set the SFTP_PRIVATE_KEY repository secret}"
           : "${SFTP_KNOWN_HOSTS:?Set the SFTP_KNOWN_HOSTS repository secret}"
           : "${SFTP_APP_REMOTE_PATH:?Set the SFTP_APP_REMOTE_PATH repository secret}"
@@ -117,4 +117,4 @@ jobs:
             -oStrictHostKeyChecking=yes \
             -oUserKnownHostsFile="$RUNNER_TEMP/sftp/known_hosts" \
             -oConnectTimeout=20 \
-            "$SFTP_USERNAME@$SFTP_HOST"
+            "$SFTP_USER@$SFTP_HOST"
