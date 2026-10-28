@@ -34,7 +34,7 @@ const LOGIN_TIER_PILLS: Array<{ label: string; cls: string }> = [
   { label: 'Bronze', cls: 'border-amber-700/60 bg-amber-800/40 text-amber-300' },
   { label: 'Silver', cls: 'border-zinc-400/50 bg-zinc-500/20 text-zinc-200' },
   { label: 'Gold', cls: 'border-yellow-500/50 bg-yellow-500/20 text-yellow-300' },
-  { label: 'Diamond', cls: 'border-pink-400/50 bg-pink-500/20 text-pink-200' },
+  { label: 'Diamond', cls: 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200' },
 ];
 
 const LOGIN_FEATURES = [

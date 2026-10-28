@@ -23,7 +23,7 @@ const TIERS: Array<{ label: string; range: string; cls: string; blurb: string }>
   {
     label: 'Diamond',
     range: '90–100',
-    cls: 'border-pink-400/50 bg-pink-500/20 text-pink-200',
+    cls: 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200',
     blurb: 'The rarest of the rare across the whole catalogue.',
   },
 ];

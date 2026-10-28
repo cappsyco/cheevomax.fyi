@@ -9,7 +9,7 @@ const TIER_CLASS: Record<(typeof TIERS)[number], string> = {
   Bronze: 'bg-amber-800/40 text-amber-300 border-amber-700/60',
   Silver: 'bg-zinc-500/20 text-zinc-200 border-zinc-400/50',
   Gold: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/50',
-  Diamond: 'bg-pink-500/20 text-pink-200 border-pink-400/50',
+  Diamond: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',
 };
 
 function fmt(n: number | null): string {
