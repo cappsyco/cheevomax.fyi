@@ -18,7 +18,7 @@ export function HeaderImage({
   if (failed) {
     return (
       <div
-        className={`${className ?? ''} ${ASPECT} flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900 text-sm text-slate-500`}
+        className={`${className ?? ''} ${ASPECT} flex items-center justify-center bg-gradient-to-br from-zinc-800 to-zinc-900 text-sm text-zinc-500`}
         aria-label={alt}
       >
         No image

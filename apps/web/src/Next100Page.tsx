@@ -17,9 +17,9 @@ const TIERS = ['Bronze', 'Silver', 'Gold', 'Diamond'] as const;
 
 const TIER_CLASS: Record<(typeof TIERS)[number], string> = {
   Bronze: 'bg-amber-800/40 text-amber-300 border-amber-700/60',
-  Silver: 'bg-slate-500/20 text-slate-200 border-slate-400/50',
+  Silver: 'bg-zinc-500/20 text-zinc-200 border-zinc-400/50',
   Gold: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/50',
-  Diamond: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',
+  Diamond: 'bg-pink-500/20 text-pink-200 border-pink-400/50',
 };
 
 function formatPlaytime(minutes: number): string {
@@ -34,7 +34,7 @@ function formatPlaytime(minutes: number): string {
 // number stays visible alongside the label.
 const EFFORT_BANDS: Array<{ label: string; max: number; cls: string }> = [
   { label: 'Light', max: 500, cls: 'border-emerald-700/60 bg-emerald-800/30 text-emerald-300' },
-  { label: 'Moderate', max: 1500, cls: 'border-sky-700/60 bg-sky-800/30 text-sky-300' },
+  { label: 'Moderate', max: 1500, cls: 'border-pink-700/60 bg-pink-800/30 text-pink-300' },
   { label: 'Heavy', max: 3000, cls: 'border-amber-700/60 bg-amber-800/30 text-amber-300' },
   { label: 'Intense', max: 7500, cls: 'border-orange-700/60 bg-orange-800/30 text-orange-300' },
   { label: 'Massive', max: 20000, cls: 'border-rose-700/60 bg-rose-800/30 text-rose-300' },
@@ -59,7 +59,7 @@ function EffortCell({ value }: { value: number }) {
       <span className={`rounded border px-1.5 py-0.5 text-xs font-medium ${band.cls}`}>
         {band.label}
       </span>
-      <span className="text-xs tabular-nums text-slate-500" title="Total remaining effort score">
+      <span className="text-xs tabular-nums text-zinc-500" title="Total remaining effort score">
         {rounded}
       </span>
     </div>
@@ -70,8 +70,8 @@ function MatchBar({ value }: { value: number }) {
   const pct = Math.round(value * 100);
   return (
     <div className="min-w-[90px]">
-      <div className="text-xs text-slate-300 tabular-nums">{pct}</div>
-      <div className="mt-1 h-1.5 overflow-hidden rounded bg-slate-800">
+      <div className="text-xs text-zinc-300 tabular-nums">{pct}</div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded bg-zinc-800">
         <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -98,7 +98,7 @@ function TierChips({
         ) : null,
       )}
       {unscored > 0 ? (
-        <span className="rounded border border-slate-700 px-1.5 py-0.5 text-xs text-slate-500">
+        <span className="rounded border border-zinc-700 px-1.5 py-0.5 text-xs text-zinc-500">
           {unscored} unscored
         </span>
       ) : null}
@@ -148,7 +148,7 @@ export function Next100Page({
           event.preventDefault();
           onBack();
         }}
-        className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-sm leading-none hover:bg-slate-800"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-sm leading-none hover:bg-zinc-800"
       >
         <ArrowLeftIcon className="h-4 w-4 shrink-0" />
         <span className="leading-none">{backLabel}</span>
@@ -162,27 +162,27 @@ export function Next100Page({
         </div>
       )}
 
-      {loading && <div className="text-slate-400">Ranking your library…</div>}
+      {loading && <div className="text-zinc-400">Ranking your library…</div>}
 
       {!loading && !error && data && (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <div className="flex overflow-hidden rounded-md border border-slate-700">
+            <div className="flex overflow-hidden rounded-md border border-zinc-700">
               {FILTERS.map((f) => (
                 <button
                   key={f.value}
                   onClick={() => setPlayed(f.value)}
                   className={`px-3 py-1.5 text-sm ${
                     played === f.value
-                      ? 'bg-slate-700 text-white'
-                      : 'text-slate-300 hover:bg-slate-800'
+                      ? 'bg-pink-600 text-white'
+                      : 'text-zinc-300 hover:bg-zinc-800'
                   }`}
                 >
                   {f.label}
                 </button>
               ))}
             </div>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-zinc-500">
               {played === 'foryou' ? (
                 <>
                   {data.count} match{data.count === 1 ? '' : 'es'} similar to games you
@@ -210,47 +210,47 @@ export function Next100Page({
           </div>
 
           {data.count === 0 && data.unscoredGames.length === 0 ? (
-            <div className="rounded-lg border border-slate-800 p-8 text-center text-slate-400">
+            <div className="rounded-lg border border-zinc-800 p-8 text-center text-zinc-400">
               {played === 'foryou'
                 ? 'No close matches to your completed games yet.'
                 : 'Nothing left to complete here.'}
             </div>
           ) : played === 'foryou' && data.count === 0 ? (
-            <div className="rounded-lg border border-slate-800 p-8 text-center text-slate-400">
+            <div className="rounded-lg border border-zinc-800 p-8 text-center text-zinc-400">
               No close matches to your completed games yet.
             </div>
           ) : (
             data.count > 0 && (
               <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-slate-800 text-sm">
+                <table className="min-w-full divide-y divide-zinc-800 text-sm">
                   <thead>
                     <tr>
-                      <th className="px-3 py-2 text-left font-medium text-slate-400">Game</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-400">
+                      <th className="px-3 py-2 text-left font-medium text-zinc-400">Game</th>
+                      <th className="px-3 py-2 text-left font-medium text-zinc-400">
                         Progress
                       </th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-400">
+                      <th className="px-3 py-2 text-left font-medium text-zinc-400">
                         Hardest left
                       </th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-400">
+                      <th className="px-3 py-2 text-left font-medium text-zinc-400">
                         Remaining
                       </th>
                       {played === 'foryou' ? (
-                        <th className="px-3 py-2 text-left font-medium text-slate-400">
+                        <th className="px-3 py-2 text-left font-medium text-zinc-400">
                           Match
                         </th>
                       ) : null}
-                      <th className="px-3 py-2 text-right font-medium text-slate-400">
+                      <th className="px-3 py-2 text-right font-medium text-zinc-400">
                         Effort
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800">
+                  <tbody className="divide-y divide-zinc-800">
                     {data.games.map((g) => (
                       <tr
                         key={g.appid}
                         onClick={() => onOpenGame(g.appid)}
-                        className="cursor-pointer hover:bg-slate-900/50"
+                        className="cursor-pointer hover:bg-zinc-900/50"
                       >
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-2">
@@ -270,7 +270,7 @@ export function Next100Page({
                               >
                                 {g.name}
                               </span>
-                              <span className="text-xs text-slate-500">
+                              <span className="text-xs text-zinc-500">
                                 {formatPlaytime(g.playtimeMinutes)}
                               </span>
                             </div>
@@ -278,13 +278,13 @@ export function Next100Page({
                         </td>
                         <td className="px-3 py-2">
                           <div className="min-w-[120px]">
-                            <div className="text-xs text-slate-400">
+                            <div className="text-xs text-zinc-400">
                               {g.unlockedCount}/{g.totalCount}
                               {g.completionPct !== null ? ` (${g.completionPct}%)` : ''}
                             </div>
-                            <div className="mt-1 h-1.5 overflow-hidden rounded bg-slate-800">
+                            <div className="mt-1 h-1.5 overflow-hidden rounded bg-zinc-800">
                               <div
-                                className="h-full bg-sky-500"
+                                className="h-full bg-pink-400"
                                 style={{ width: `${g.completionPct ?? 0}%` }}
                               />
                             </div>
@@ -305,7 +305,7 @@ export function Next100Page({
                             <MatchBar value={g.match ?? 0} />
                           </td>
                         ) : null}
-                        <td className="px-3 py-2 text-right tabular-nums text-slate-300">
+                        <td className="px-3 py-2 text-right tabular-nums text-zinc-300">
                           <EffortCell value={g.totalDifficulty} />
                         </td>
                       </tr>
@@ -318,21 +318,21 @@ export function Next100Page({
 
           {data.unscoredGames.length > 0 && (
             <div className="mt-8">
-              <div className="mb-2 text-sm font-medium text-slate-300">
+              <div className="mb-2 text-sm font-medium text-zinc-300">
                 Not yet scored ({data.unscoredGames.length})
               </div>
-              <p className="mb-3 text-xs text-slate-500">
+              <p className="mb-3 text-xs text-zinc-500">
                 These have no difficulty scores yet — they join the ranking once the
                 collector has crawled them.
               </p>
               <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-slate-800 text-sm">
-                  <tbody className="divide-y divide-slate-800">
+                <table className="min-w-full divide-y divide-zinc-800 text-sm">
+                  <tbody className="divide-y divide-zinc-800">
                     {data.unscoredGames.map((g) => (
                       <tr
                         key={g.appid}
                         onClick={() => onOpenGame(g.appid)}
-                        className="cursor-pointer hover:bg-slate-900/50"
+                        className="cursor-pointer hover:bg-zinc-900/50"
                       >
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-2">
@@ -352,17 +352,17 @@ export function Next100Page({
                               >
                                 {g.name}
                               </span>
-                              <span className="text-xs text-slate-500">
+                              <span className="text-xs text-zinc-500">
                                 {formatPlaytime(g.playtimeMinutes)}
                               </span>
                             </div>
                           </div>
                         </td>
-                        <td className="px-3 py-2 text-xs text-slate-400">
+                        <td className="px-3 py-2 text-xs text-zinc-400">
                           {g.unlockedCount}/{g.totalCount}
                           {g.completionPct !== null ? ` (${g.completionPct}%)` : ''}
                         </td>
-                        <td className="px-3 py-2 text-xs text-slate-400">
+                        <td className="px-3 py-2 text-xs text-zinc-400">
                           {g.remaining} remaining
                         </td>
                       </tr>

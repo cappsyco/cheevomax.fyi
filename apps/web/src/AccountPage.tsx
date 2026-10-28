@@ -24,16 +24,16 @@ export function AccountPage({
       <button
         type="button"
         onClick={onBack}
-        className="mb-5 inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200"
+        className="mb-5 inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-200"
       >
         <ArrowLeftIcon className="h-4 w-4 shrink-0" />
         {backLabel}
       </button>
 
       <h1 className="mb-1 text-2xl font-semibold">Profile</h1>
-      <p className="mb-5 text-sm text-slate-400">Your Steam account and data.</p>
+      <p className="mb-5 text-sm text-zinc-400">Your Steam account and data.</p>
 
-      <section className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
+      <section className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
         <div className="flex items-center gap-4">
           {me.avatarUrl && (
             <img src={me.avatarUrl} alt="" className="h-16 w-16 rounded" />
@@ -44,7 +44,7 @@ export function AccountPage({
               href={`https://steamcommunity.com/profiles/${me.steamId}`}
               target="_blank"
               rel="noreferrer"
-              className="text-sm text-slate-400 hover:text-slate-200"
+              className="text-sm text-zinc-400 hover:text-zinc-200"
             >
               {me.steamId}
             </a>
@@ -53,7 +53,7 @@ export function AccountPage({
         <button
           type="button"
           onClick={onSignOut}
-          className="mt-4 inline-flex items-center gap-2 rounded-md border border-slate-700 px-3 py-1.5 text-sm text-slate-200 transition hover:border-slate-500"
+          className="mt-4 inline-flex items-center gap-2 rounded-md border border-zinc-700 px-3 py-1.5 text-sm text-zinc-200 transition hover:border-zinc-500"
         >
           <SignOutIcon />
           Sign out
@@ -96,9 +96,9 @@ function DataSection({ onAccountDeleted }: { onAccountDeleted: () => void }) {
   };
 
   return (
-    <section className="mt-4 rounded-lg border border-slate-800 bg-slate-900/40 p-4">
-      <h2 className="text-sm font-semibold text-slate-200">Your data</h2>
-      <p className="mt-1 text-sm text-slate-400">
+    <section className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+      <h2 className="text-sm font-semibold text-zinc-200">Your data</h2>
+      <p className="mt-1 text-sm text-zinc-400">
         Download everything Cheevomax stores about you, or permanently remove your account and
         all linked progress.
       </p>
@@ -114,7 +114,7 @@ function DataSection({ onAccountDeleted }: { onAccountDeleted: () => void }) {
           type="button"
           onClick={handleExport}
           disabled={busy !== null}
-          className="rounded-md border border-slate-700 px-3 py-1.5 text-sm text-slate-200 transition hover:border-slate-500 disabled:opacity-50"
+          className="rounded-md border border-zinc-700 px-3 py-1.5 text-sm text-zinc-200 transition hover:border-zinc-500 disabled:opacity-50"
         >
           {busy === 'export' ? 'Preparing…' : 'Export my data'}
         </button>
@@ -142,7 +142,7 @@ function DataSection({ onAccountDeleted }: { onAccountDeleted: () => void }) {
               type="button"
               onClick={() => setConfirming(false)}
               disabled={busy !== null}
-              className="rounded px-2.5 py-1 text-xs text-slate-300 hover:text-white disabled:opacity-50"
+              className="rounded px-2.5 py-1 text-xs text-zinc-300 hover:text-white disabled:opacity-50"
             >
               Cancel
             </button>

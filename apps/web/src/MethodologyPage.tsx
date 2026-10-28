@@ -11,7 +11,7 @@ const TIERS: Array<{ label: string; range: string; cls: string; blurb: string }>
   {
     label: 'Silver',
     range: '40–69',
-    cls: 'border-slate-400/50 bg-slate-500/20 text-slate-200',
+    cls: 'border-zinc-400/50 bg-zinc-500/20 text-zinc-200',
     blurb: 'A moderate step up — some effort or a second playthrough.',
   },
   {
@@ -23,7 +23,7 @@ const TIERS: Array<{ label: string; range: string; cls: string; blurb: string }>
   {
     label: 'Diamond',
     range: '90–100',
-    cls: 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200',
+    cls: 'border-pink-400/50 bg-pink-500/20 text-pink-200',
     blurb: 'The rarest of the rare across the whole catalogue.',
   },
 ];
@@ -36,9 +36,9 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="border-t border-slate-800 pt-6">
+    <section className="border-t border-zinc-800 pt-6">
       <h2 className="mb-2 text-lg font-semibold">{title}</h2>
-      <div className="space-y-2 text-sm leading-relaxed text-slate-400">{children}</div>
+      <div className="space-y-2 text-sm leading-relaxed text-zinc-400">{children}</div>
     </section>
   );
 }
@@ -55,14 +55,14 @@ export function MethodologyPage({
       <button
         type="button"
         onClick={onBack}
-        className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-sm leading-none hover:bg-slate-800"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-sm leading-none hover:bg-zinc-800"
       >
         <ArrowLeftIcon className="h-4 w-4 shrink-0" />
         <span className="leading-none">{backLabel}</span>
       </button>
 
       <h1 className="mb-1 text-2xl font-semibold">Methodology</h1>
-      <p className="mb-6 text-sm text-slate-400">
+      <p className="mb-6 text-sm text-zinc-400">
         How Cheevomax turns Steam&apos;s per-game unlock percentages into one
         difficulty score that means the same thing in every game.
       </p>
@@ -94,7 +94,7 @@ export function MethodologyPage({
                   {tier.label}
                 </span>
                 <span>
-                  <span className="text-slate-300">{tier.range}</span> — {tier.blurb}
+                  <span className="text-zinc-300">{tier.range}</span> — {tier.blurb}
                 </span>
               </li>
             ))}
@@ -104,18 +104,18 @@ export function MethodologyPage({
         <Section title="What goes into it">
           <ul className="list-disc space-y-1 pl-5">
             <li>
-              <span className="text-slate-300">Global unlock percentage</span> —
+              <span className="text-zinc-300">Global unlock percentage</span> —
               Steam&apos;s rarity signal, ranked across the corpus.
             </li>
             <li>
-              <span className="text-slate-300">Achievement wording</span> — a
+              <span className="text-zinc-300">Achievement wording</span> — a
               light-touch text classifier nudges borderline achievements based on
               cues like “no damage”, “speedrun”, or “complete on the hardest
               difficulty”. The nudge is deliberately small (±5 points) so it can
               tip edges without distorting the distribution.
             </li>
             <li>
-              <span className="text-slate-300">Confidence</span> — rarer data
+              <span className="text-zinc-300">Confidence</span> — rarer data
               (very new games, tiny player bases, achievements at Valve&apos;s
               0.0% floor) is treated as lower confidence rather than a confident
               guess.
@@ -157,7 +157,7 @@ export function MethodologyPage({
               href="https://steamcommunity.com/dev"
               target="_blank"
               rel="noreferrer"
-              className="text-sky-400 hover:underline"
+              className="text-pink-400 hover:underline"
             >
               Steam Web API
             </a>{' '}

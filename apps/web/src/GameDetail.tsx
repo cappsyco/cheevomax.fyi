@@ -12,15 +12,15 @@ const TIERS: Tier[] = ['Bronze', 'Silver', 'Gold', 'Diamond'];
 
 const TIER_CLASS: Record<Tier, string> = {
   Bronze: 'bg-amber-800/40 text-amber-300 border-amber-700/60',
-  Silver: 'bg-slate-500/20 text-slate-200 border-slate-400/50',
+  Silver: 'bg-zinc-500/20 text-zinc-200 border-zinc-400/50',
   Gold: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/50',
-  Diamond: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',
+  Diamond: 'bg-pink-500/20 text-pink-200 border-pink-400/50',
 };
 
 function TierBadge({ tier }: { tier: Tier | null }) {
   if (!tier) {
     return (
-      <span className="rounded border border-slate-700 px-2 py-0.5 text-xs text-slate-500">
+      <span className="rounded border border-zinc-700 px-2 py-0.5 text-xs text-zinc-500">
         unscored
       </span>
     );
@@ -47,7 +47,7 @@ function AchievementRow({ a }: { a: AchievementDetail }) {
   const description = a.description;
 
   return (
-    <li className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-900 p-3">
+    <li className="flex items-start gap-3 rounded-lg border border-zinc-800 bg-zinc-900 p-3">
       {a.icon ? (
         <img
           src={a.icon}
@@ -59,7 +59,7 @@ function AchievementRow({ a }: { a: AchievementDetail }) {
       ) : (
         <div
           className={`mt-0.5 h-8 w-8 shrink-0 rounded-full border ${
-            a.unlocked ? 'border-emerald-400 bg-emerald-500' : 'border-slate-600 bg-transparent'
+            a.unlocked ? 'border-emerald-400 bg-emerald-500' : 'border-zinc-600 bg-transparent'
           }`}
           title={a.unlocked ? 'unlocked' : 'locked'}
         />
@@ -82,15 +82,15 @@ function AchievementRow({ a }: { a: AchievementDetail }) {
           ))}
           {a.hidden && (
             <span
-              className="rounded border border-slate-700 bg-slate-800/60 px-1.5 py-0.5 text-[11px] text-slate-400"
+              className="rounded border border-zinc-700 bg-zinc-800/60 px-1.5 py-0.5 text-[11px] text-zinc-400"
               title="hidden achievement"
             >
               hidden
             </span>
           )}
         </div>
-        {description && <p className="mt-1 text-sm text-slate-400">{description}</p>}
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+        {description && <p className="mt-1 text-sm text-zinc-400">{description}</p>}
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
           <span title="calibrated (corpus-anchored)">cal: {fmt(a.calibratedDifficulty)}</span>
           <span title="S6 prior*nudge">prior: {fmt(a.priorDifficulty)}</span>
           <span title="final difficulty (cal + nudge, 0-100)">final: {fmt(a.finalDifficulty)}</span>
@@ -100,7 +100,7 @@ function AchievementRow({ a }: { a: AchievementDetail }) {
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1 text-right">
         <TierBadge tier={a.tier} />
-        <span className="text-xs text-slate-500" title="global unlock rate">
+        <span className="text-xs text-zinc-500" title="global unlock rate">
           {pct(a.globalPct)}
         </span>
       </div>
@@ -159,7 +159,7 @@ export function GameDetail({
           event.preventDefault();
           onBack();
         }}
-        className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-sm leading-none hover:bg-slate-800"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-sm leading-none hover:bg-zinc-800"
       >
         <ArrowLeftIcon className="h-4 w-4 shrink-0" />
         <span className="leading-none">{backLabel}</span>
@@ -171,7 +171,7 @@ export function GameDetail({
         </div>
       )}
 
-      {!data && !error && <div className="text-slate-400">Loading achievements…</div>}
+      {!data && !error && <div className="text-zinc-400">Loading achievements…</div>}
 
       {data && (
         <>
@@ -179,11 +179,11 @@ export function GameDetail({
             <HeaderImage
               src={data.headerUrl}
               alt={data.name}
-              className="h-24 w-auto rounded-lg border border-slate-800"
+              className="h-24 w-auto rounded-lg border border-zinc-800"
             />
             <div>
               <h2 className="text-xl font-semibold">{data.name}</h2>
-              <p className="text-sm text-slate-400">
+              <p className="text-sm text-zinc-400">
                 {data.summary.unlocked}/{data.count} unlocked
                 {data.summary.quickWins > 0 && (
                   <span className="ml-2 text-emerald-300">
@@ -206,26 +206,26 @@ export function GameDetail({
           </div>
 
           {data.count === 0 ? (
-            <div className="rounded-lg border border-slate-800 p-8 text-center text-slate-400">
+            <div className="rounded-lg border border-zinc-800 p-8 text-center text-zinc-400">
               We have not scored this game's achievements yet. Check back after the next crawl.
             </div>
           ) : (
             <>
               <div className="mb-4 flex flex-wrap items-center gap-3">
-                <div className="flex overflow-hidden rounded-md border border-slate-700">
+                <div className="flex overflow-hidden rounded-md border border-zinc-700">
                   {(['All', ...TIERS] as const).map((t) => (
                     <button
                       key={t}
                       onClick={() => setTier(t)}
                       className={`px-3 py-1.5 text-sm ${
-                        tier === t ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-800'
+                        tier === t ? 'bg-pink-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'
                       }`}
                     >
                       {t}
                     </button>
                   ))}
                 </div>
-                <label className="flex items-center gap-2 text-sm text-slate-300">
+                <label className="flex items-center gap-2 text-sm text-zinc-300">
                   <input
                     type="checkbox"
                     checked={lockedOnly}
@@ -233,7 +233,7 @@ export function GameDetail({
                   />
                   Locked only
                 </label>
-                <label className="flex items-center gap-2 text-sm text-slate-300">
+                <label className="flex items-center gap-2 text-sm text-zinc-300">
                   <input
                     type="checkbox"
                     checked={quickOnly}
@@ -245,16 +245,16 @@ export function GameDetail({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search achievements…"
-                  className="ml-auto w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm placeholder:text-slate-500 sm:w-64"
+                  className="ml-auto w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm placeholder:text-zinc-500 sm:w-64"
                 />
               </div>
 
-              <div className="mb-2 text-xs text-slate-500">
+              <div className="mb-2 text-xs text-zinc-500">
                 {filtered.length} of {data.count} shown
               </div>
 
               {filtered.length === 0 ? (
-                <div className="rounded-lg border border-slate-800 p-8 text-center text-slate-400">
+                <div className="rounded-lg border border-zinc-800 p-8 text-center text-zinc-400">
                   No achievements match these filters.
                 </div>
               ) : (

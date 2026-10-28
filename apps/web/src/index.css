@@ -1,16 +1,46 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 
-/* The app paints bg-slate-950 on its root container; mirror it on the document
+/* The app paints bg-zinc-950 on its root container; mirror it on the document
  * so overscroll/rubber-band areas don't flash the browser's white default. */
 :root {
   color-scheme: dark;
-  background-color: var(--color-slate-950);
+  background-color: var(--color-zinc-950);
 }
 
 html,
 body {
-  background-color: var(--color-slate-950);
+  background-color: var(--color-zinc-950);
   overscroll-behavior-y: none;
+  font-family:
+    'Inter',
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+/* Soft pink selection to match the brand accent. */
+::selection {
+  background-color: rgb(236 72 153 / 0.35);
+}
+
+/* Slim dark scrollbar for the app shell. */
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-zinc-950);
+}
+::-webkit-scrollbar-thumb {
+  background: #3f3f46;
+  border-radius: 8px;
+  border: 2px solid var(--color-zinc-950);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #52525b;
 }
 
 /* Anything clickable — links (including their contents), buttons and their

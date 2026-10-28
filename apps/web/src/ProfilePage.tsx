@@ -13,16 +13,16 @@ const TIERS: readonly Tier[] = ['Bronze', 'Silver', 'Gold', 'Diamond'];
 
 const TIER_CLASS: Record<Tier, string> = {
   Bronze: 'bg-amber-800/40 text-amber-300 border-amber-700/60',
-  Silver: 'bg-slate-500/20 text-slate-200 border-slate-400/50',
+  Silver: 'bg-zinc-500/20 text-zinc-200 border-zinc-400/50',
   Gold: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/50',
-  Diamond: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',
+  Diamond: 'bg-pink-500/20 text-pink-200 border-pink-400/50',
 };
 
 const TIER_BAR: Record<Tier, string> = {
   Bronze: 'bg-amber-600',
-  Silver: 'bg-slate-400',
+  Silver: 'bg-zinc-400',
   Gold: 'bg-yellow-400',
-  Diamond: 'bg-cyan-400',
+  Diamond: 'bg-pink-400',
 };
 
 type GameFilter = 'all' | 'completed' | 'in-progress' | 'unstarted';
@@ -61,10 +61,10 @@ function matchesGameFilter(game: LibraryGame, filter: GameFilter): boolean {
 
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
-      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
+    <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+      <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
       <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
-      {sub && <div className="mt-0.5 text-xs text-slate-500">{sub}</div>}
+      {sub && <div className="mt-0.5 text-xs text-zinc-500">{sub}</div>}
     </div>
   );
 }
@@ -82,17 +82,17 @@ function CompletionTierCard({
 }) {
   const total = TIERS.reduce((sum, t) => sum + (tiers[t] ?? 0), 0);
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
+    <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <div className="text-xs uppercase tracking-wide text-slate-500">
+        <div className="text-xs uppercase tracking-wide text-zinc-500">
           Unlocked by difficulty
         </div>
-        <div className="flex items-baseline gap-3 text-xs text-slate-500">
+        <div className="flex items-baseline gap-3 text-xs text-zinc-500">
           {onOpenMethodology && (
             <button
               type="button"
               onClick={onOpenMethodology}
-              className="text-sky-400 hover:underline"
+              className="text-pink-400 hover:underline"
             >
               How scoring works
             </button>
@@ -103,7 +103,7 @@ function CompletionTierCard({
         </div>
       </div>
 
-      <div className="mt-3 flex h-2 overflow-hidden rounded bg-slate-800">
+      <div className="mt-3 flex h-2 overflow-hidden rounded bg-zinc-800">
         {TIERS.map((t) => {
           const value = tiers[t] ?? 0;
           const pct = total > 0 ? (value / total) * 100 : 0;
@@ -141,9 +141,9 @@ function MarqueeCard({
 }) {
   if (!unlock) return null;
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
-      <div className="text-xs uppercase tracking-wide text-slate-500">{title}</div>
-      <div className="mb-3 text-xs text-slate-600">{subtitle}</div>
+    <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+      <div className="text-xs uppercase tracking-wide text-zinc-500">{title}</div>
+      <div className="mb-3 text-xs text-zinc-600">{subtitle}</div>
       <div className="flex items-center gap-3">
         {unlock.icon && (
           <img
@@ -158,7 +158,7 @@ function MarqueeCard({
           <div className="truncate font-medium" title={unlock.displayName ?? ''}>
             {unlock.displayName ?? 'Unknown achievement'}
           </div>
-          <div className="truncate text-xs text-slate-400" title={unlock.gameName}>
+          <div className="truncate text-xs text-zinc-400" title={unlock.gameName}>
             {unlock.gameName}
           </div>
           <div className="mt-1 flex items-center gap-2 text-xs">
@@ -167,7 +167,7 @@ function MarqueeCard({
                 {unlock.tier}
               </span>
             )}
-            {stat && <span className="text-slate-400">{stat}</span>}
+            {stat && <span className="text-zinc-400">{stat}</span>}
           </div>
         </div>
       </div>
@@ -226,7 +226,7 @@ export function ProfilePage({
   return (
     <div>
       <h1 className="mb-1 text-2xl font-semibold">Dashboard</h1>
-      <p className="mb-5 text-sm text-slate-400">
+      <p className="mb-5 text-sm text-zinc-400">
         Your achievement overview and game library.
       </p>
 
@@ -291,22 +291,22 @@ export function ProfilePage({
       )}
 
       {!library || library.count === 0 ? (
-        <div className="rounded-lg border border-slate-800 p-10 text-center text-slate-400">
-          No library data yet. Click <span className="text-slate-200">Sync library</span> to
+        <div className="rounded-lg border border-zinc-800 p-10 text-center text-zinc-400">
+          No library data yet. Click <span className="text-zinc-200">Sync library</span> to
           import your Steam games.
         </div>
       ) : (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap gap-1 rounded-md border border-slate-800 p-1">
+            <div className="flex flex-wrap gap-1 rounded-md border border-zinc-800 p-1">
               {FILTERS.map((f) => (
                 <button
                   key={f.key}
                   onClick={() => setFilter(f.key)}
                   className={`rounded px-3 py-1.5 text-sm transition ${
                     filter === f.key
-                      ? 'bg-sky-600 text-white'
-                      : 'text-slate-300 hover:bg-slate-800'
+                      ? 'bg-pink-600 text-white'
+                      : 'text-zinc-300 hover:bg-zinc-800'
                   }`}
                 >
                   {f.label}
@@ -319,12 +319,12 @@ export function ProfilePage({
             <SearchInput value={query} onChange={setQuery} placeholder="Search your library…" />
           </div>
 
-          <div className="mb-3 text-sm text-slate-500">
+          <div className="mb-3 text-sm text-zinc-500">
             {filteredGames.length} of {games.length} game{games.length === 1 ? '' : 's'}
           </div>
 
           {filteredGames.length === 0 ? (
-            <div className="rounded-lg border border-slate-800 p-8 text-center text-slate-400">
+            <div className="rounded-lg border border-zinc-800 p-8 text-center text-zinc-400">
               {query.trim() === ''
                 ? 'No games in this category.'
                 : `No games match “${query}”.`}
@@ -339,14 +339,14 @@ export function ProfilePage({
                       event.preventDefault();
                       onOpenGame(game.appid);
                     }}
-                    className="block w-full overflow-hidden rounded-lg border border-slate-800 bg-slate-900 text-left transition hover:border-slate-600"
+                    className="block w-full overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900 text-left transition hover:border-zinc-600"
                   >
                     <HeaderImage src={game.headerUrl} alt={game.name} className="w-full" />
                     <div className="p-3">
                       <div className="truncate font-medium" title={game.name}>
                         {game.name}
                       </div>
-                      <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
+                      <div className="mt-1 flex items-center justify-between text-xs text-zinc-400">
                         <span>{formatPlaytime(game.playtimeMinutes)}</span>
                         <span>
                           {game.completionPct === null
@@ -354,12 +354,12 @@ export function ProfilePage({
                             : `${game.unlockedCount}/${game.totalCount} (${game.completionPct}%)`}
                         </span>
                       </div>
-                      <div className="mt-2 h-1.5 overflow-hidden rounded bg-slate-800">
+                      <div className="mt-2 h-1.5 overflow-hidden rounded bg-zinc-800">
                         <div
                           className={`h-full ${
                             game.totalCount > 0 && game.unlockedCount >= game.totalCount
-                              ? 'bg-emerald-500'
-                              : 'bg-sky-500'
+                              ? 'bg-emerald-400'
+                              : 'bg-pink-400'
                           }`}
                           style={{ width: `${game.completionPct ?? 0}%` }}
                         />

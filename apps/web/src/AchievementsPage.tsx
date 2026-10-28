@@ -7,9 +7,9 @@ const TIERS = ['Bronze', 'Silver', 'Gold', 'Diamond'] as const;
 
 const TIER_CLASS: Record<(typeof TIERS)[number], string> = {
   Bronze: 'bg-amber-800/40 text-amber-300 border-amber-700/60',
-  Silver: 'bg-slate-500/20 text-slate-200 border-slate-400/50',
+  Silver: 'bg-zinc-500/20 text-zinc-200 border-zinc-400/50',
   Gold: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/50',
-  Diamond: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',
+  Diamond: 'bg-pink-500/20 text-pink-200 border-pink-400/50',
 };
 
 function fmt(n: number | null): string {
@@ -25,13 +25,13 @@ function pct(value: number | null): string {
 function TierBadge({ tier }: { tier: string | null }) {
   if (!tier) {
     return (
-      <span className="rounded border border-slate-700 px-2 py-0.5 text-xs text-slate-500">
+      <span className="rounded border border-zinc-700 px-2 py-0.5 text-xs text-zinc-500">
         unscored
       </span>
     );
   }
   const key = tier as (typeof TIERS)[number];
-  const cls = TIER_CLASS[key] ?? 'border-slate-700 text-slate-500';
+  const cls = TIER_CLASS[key] ?? 'border-zinc-700 text-zinc-500';
   return (
     <span className={`rounded border px-2 py-0.5 text-xs font-medium ${cls}`}>
       {tier}
@@ -80,7 +80,7 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
           event.preventDefault();
           onBack();
         }}
-        className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-1.5 text-sm leading-none hover:bg-slate-800"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-sm leading-none hover:bg-zinc-800"
       >
         <ArrowLeftIcon className="h-4 w-4 shrink-0" />
         <span className="leading-none">{backLabel}</span>
@@ -94,18 +94,18 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
         </div>
       )}
 
-      {loading && <div className="text-slate-400">Loading achievements…</div>}
+      {loading && <div className="text-zinc-400">Loading achievements…</div>}
 
       {!loading && !error && (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <div className="flex overflow-hidden rounded-md border border-slate-700">
+            <div className="flex overflow-hidden rounded-md border border-zinc-700">
               {(['All', ...TIERS] as const).map((t) => (
                 <button
                   key={t}
                   onClick={() => setTier(t)}
                   className={`px-3 py-1.5 text-sm ${
-                    tier === t ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-800'
+                    tier === t ? 'bg-pink-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'
                   }`}
                 >
                   {t}
@@ -119,29 +119,29 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
             />
           </div>
 
-          <div className="mb-2 text-xs text-slate-500">
+          <div className="mb-2 text-xs text-zinc-500">
             {filtered.length} of {data.length} shown (ordered by difficulty desc)
           </div>
 
           {filtered.length === 0 ? (
-            <div className="rounded-lg border border-slate-800 p-8 text-center text-slate-400">
+            <div className="rounded-lg border border-zinc-800 p-8 text-center text-zinc-400">
               No achievements match these filters.
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-800 text-sm">
+              <table className="min-w-full divide-y divide-zinc-800 text-sm">
                 <thead>
                   <tr>
-                    <th className="px-3 py-2 text-left font-medium text-slate-400">Achievement</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-400">Game</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-400">Tier</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-400">CM Score</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-400">Global %</th>
+                    <th className="px-3 py-2 text-left font-medium text-zinc-400">Achievement</th>
+                    <th className="px-3 py-2 text-left font-medium text-zinc-400">Game</th>
+                    <th className="px-3 py-2 text-left font-medium text-zinc-400">Tier</th>
+                    <th className="px-3 py-2 text-left font-medium text-zinc-400">CM Score</th>
+                    <th className="px-3 py-2 text-left font-medium text-zinc-400">Global %</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800">
+                <tbody className="divide-y divide-zinc-800">
                   {filtered.map((a, idx) => (
-                    <tr key={`${a.appid}-${a.apiName}-${idx}`} className="hover:bg-slate-900/50">
+                    <tr key={`${a.appid}-${a.apiName}-${idx}`} className="hover:bg-zinc-900/50">
                       <td className="px-3 py-2">
                         <div className="flex items-center gap-2">
                           {a.icon ? (
@@ -156,7 +156,7 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
                           <div>
                             <div className="font-medium">{a.displayName ?? a.apiName}</div>
                             {a.description && (
-                              <div className="text-xs text-slate-400 truncate max-w-[400px]" title={a.description}>
+                              <div className="text-xs text-zinc-400 truncate max-w-[400px]" title={a.description}>
                                 {a.description}
                               </div>
                             )}
@@ -171,8 +171,8 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
                       <td className="px-3 py-2">
                         <TierBadge tier={a.tier} />
                       </td>
-                      <td className="px-3 py-2 text-slate-300">{fmt(a.finalDifficulty)}</td>
-                      <td className="px-3 py-2 text-slate-400">{pct(a.globalPct)}</td>
+                      <td className="px-3 py-2 text-zinc-300">{fmt(a.finalDifficulty)}</td>
+                      <td className="px-3 py-2 text-zinc-400">{pct(a.globalPct)}</td>
                     </tr>
                   ))}
                 </tbody>
