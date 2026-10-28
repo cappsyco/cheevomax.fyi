@@ -149,8 +149,8 @@ By the end of Phase 1 (weeks 1-4), you should have:
 - [x] NLP prior (regex rules) integrated
 - [x] Hidden-achievement descriptions backfilled from `steamcommunity.com` (D4 amendment)
 - [ ] ~~Voting widget deployed, seeded from algorithmic scores~~ — **removed 2026-10-17 (D12)**
-- [ ] GDPR export + delete working
-- [ ] Attribution footer live
+- [x] GDPR export + delete working (`GET /api/account/export`, `DELETE /api/account`)
+- [x] Attribution footer live (Steam Web API + SteamSpy credit, methodology page)
 
 User-count targets (e.g. "50 users") are a launch/marketing concern — track separately from the build.
 

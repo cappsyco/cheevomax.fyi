@@ -247,13 +247,40 @@ export interface DiscoverResponse {
   refreshing?: boolean;
 }
 
-export async function fetchDiscover(refresh = true): Promise<DiscoverResponse> {
-  const qs = refresh ? '' : '?refresh=0';
-  return json<DiscoverResponse>(await fetch(`/api/discover${qs}`));
+export async function fetchDiscover(refresh = true, force = false): Promise<DiscoverResponse> {
+  const params = new URLSearchParams();
+  if (!refresh) params.set('refresh', '0');
+  if (force) params.set('force', '1');
+  const qs = params.toString();
+  return json<DiscoverResponse>(await fetch(`/api/discover${qs ? `?${qs}` : ''}`));
 }
 
 export async function logout(): Promise<void> {
   await fetch('/auth/logout', { method: 'POST' });
+}
+
+export async function exportAccountData(): Promise<void> {
+  const response = await fetch('/api/account/export', { credentials: 'include' });
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const match = /filename="([^"]+)"/.exec(disposition);
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = match?.[1] ?? 'cheevomax-export.json';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function deleteAccount(): Promise<void> {
+  const response = await fetch('/api/account', {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  await json(response);
 }
 
 export function login(): void {

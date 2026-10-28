@@ -176,6 +176,7 @@ async function seedCandidates(
 async function resolveCandidates(
   deps: DiscoverDeps,
   candidates: number[],
+  force = false,
 ): Promise<number[]> {
   if (candidates.length === 0) return [];
   const existing = await deps.db
@@ -183,20 +184,25 @@ async function resolveCandidates(
     .from(games)
     .where(inArray(games.appid, candidates));
   const known = new Set(existing.map((r) => r.appid));
-  const missing = candidates.filter((id) => !known.has(id));
+  // A forced refresh re-validates rows we already cached, so stale entries
+  // (e.g. an unreleased game that has now launched, or vice versa) get fixed.
+  const missing = force ? candidates : candidates.filter((id) => !known.has(id));
   // Previously-resolved rows with 0 achievements are permanently excluded.
-  const viableKnown = existing
-    .filter((r) => {
-      if (r.total === 0) return false;
-      const name = r.name?.toLowerCase() ?? '';
-      if (name.includes(' demo')) return false;
-      if (name.endsWith('demo')) return false;
-      return r.total === null || (r.total ?? 0) > 0;
-    })
-    .map((r) => r.appid);
+  const viableKnown = force
+    ? []
+    : existing
+        .filter((r) => {
+          if (r.total === 0) return false;
+          const name = r.name?.toLowerCase() ?? '';
+          if (name.includes(' demo')) return false;
+          if (name.endsWith('demo')) return false;
+          return r.total === null || (r.total ?? 0) > 0;
+        })
+        .map((r) => r.appid);
 
   const now = Date.now();
   const viable: number[] = [...viableKnown];
+  const rejected: number[] = [];
   const CONCURRENCY = 4;
 
   for (let i = 0; i < missing.length; i += CONCURRENCY) {
@@ -205,9 +211,9 @@ async function resolveCandidates(
       chunk.map(async (appid) => {
         try {
           const details = await deps.store.getAppDetails(appid);
-          if (!details) return null;
-          if (details.comingSoon) return null;
-          if (details.type === 'demo') return null;
+          if (!details) return { appid, details: null };
+          if (details.comingSoon) return { appid, details: null };
+          if (details.type === 'demo') return { appid, details: null };
           let reviewSummary: string | null = null;
           try {
             const html = await deps.storeTags.getStorePageHtml(appid);
@@ -215,15 +221,18 @@ async function resolveCandidates(
           } catch {
             reviewSummary = null;
           }
-          if (!reviewMeetsMinimum(reviewSummary)) return null;
-          return details;
+          if (!reviewMeetsMinimum(reviewSummary)) return { appid, details: null };
+          return { appid, details };
         } catch {
-          return null;
+          return { appid, details: null };
         }
       }),
     );
-    for (const details of results) {
-      if (!details) continue;
+    for (const { appid, details } of results) {
+      if (!details) {
+        if (force) rejected.push(appid);
+        continue;
+      }
       const hasAchievements = details.hasAchievements;
       await deps.db
         .insert(games)
@@ -249,7 +258,12 @@ async function resolveCandidates(
           },
         });
       if (hasAchievements) viable.push(details.appid);
+      else rejected.push(appid);
     }
+  }
+  // A forced refresh drops rows that no longer qualify so they stop showing up.
+  if (force && rejected.length > 0) {
+    await deps.db.delete(games).where(inArray(games.appid, rejected));
   }
   return viable;
 }
@@ -262,6 +276,7 @@ async function resolveCandidates(
 export async function refreshDiscover(
   deps: DiscoverDeps,
   userId: number,
+  force = false,
 ): Promise<DiscoverProgress> {
   let profileAppids = await completedGames(deps.db, userId);
 
@@ -282,7 +297,7 @@ export async function refreshDiscover(
 
   const profileTags = await ensureTags(deps, profileAppids);
   const candidates = await seedCandidates(deps, profileAppids, owned, deps.maxCandidates);
-  const viable = await resolveCandidates(deps, candidates);
+  const viable = await resolveCandidates(deps, candidates, force);
   const candidateTags = await ensureTags(deps, viable);
 
   return {

@@ -23,9 +23,10 @@ export function registerDiscoverRoutes(app: FastifyInstance, deps: Deps): void {
     const user = await requireUser(deps, request, reply);
     if (!user) return;
 
-    const query = request.query as { refresh?: string; limit?: string };
+    const query = request.query as { refresh?: string; limit?: string; force?: string };
     const limitRaw = Number(query.limit);
     const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : 60;
+    const force = query.force === '1' || query.force === 'true';
 
     let refreshingNow = false;
     if (query.refresh !== '0' && !refreshing.has(user.id)) {
@@ -40,6 +41,7 @@ export function registerDiscoverRoutes(app: FastifyInstance, deps: Deps): void {
           maxCandidates: config.DISCOVER_MAX_CANDIDATES,
         },
         user.id,
+        force,
       )
         .catch((error) => {
           request.log.error({ err: error }, 'discover refresh failed');

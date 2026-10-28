@@ -184,6 +184,20 @@ export function DiscoverPage({
     }
   };
 
+  const forceRefresh = () => {
+    setLoading(true);
+    setError(null);
+    fetchDiscover(true, true)
+      .then((res) => {
+        setData(res);
+        setLoading(false);
+      })
+      .catch((e) => {
+        setError((e as Error).message);
+        setLoading(false);
+      });
+  };
+
   return (
     <div>
       <a
@@ -213,13 +227,22 @@ export function DiscoverPage({
 
       {!loading && !error && data && (
         <>
-          <div className="mb-4 text-xs text-slate-500">
-            {data.count > 0
-              ? `${data.count} match${data.count === 1 ? '' : 'es'}`
-              : 'no matches yet'}
-            {data.refreshing ? (
-              <> · scanned more of your completed games’ stores, refreshing…</>
-            ) : null}
+          <div className="mb-4 flex items-center justify-between text-xs text-slate-500">
+            <span>
+              {data.count > 0
+                ? `${data.count} match${data.count === 1 ? '' : 'es'}`
+                : 'no matches yet'}
+              {data.refreshing ? (
+                <> · scanned more of your completed games’ stores, refreshing…</>
+              ) : null}
+            </span>
+            <button
+              type="button"
+              onClick={forceRefresh}
+              className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+            >
+              Re-check all
+            </button>
           </div>
 
           {data.count === 0 ? (

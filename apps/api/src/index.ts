@@ -13,6 +13,7 @@ import { registerGamesRoutes } from './routes/games';
 import { registerAllAchievementsRoutes } from './routes/achievements';
 import { registerDiscoverRoutes } from './routes/discover';
 import { registerProfileRoutes } from './routes/profile';
+import { registerAccountRoutes } from './routes/account';
 
 async function main(): Promise<void> {
   if (!config.STEAM_API_KEY) {
@@ -72,6 +73,7 @@ async function main(): Promise<void> {
   registerAllAchievementsRoutes(app, deps);
   registerDiscoverRoutes(app, deps);
   registerProfileRoutes(app, deps);
+  registerAccountRoutes(app, deps);
 
   await app.listen({ port: config.PORT, host: '0.0.0.0' });
 }

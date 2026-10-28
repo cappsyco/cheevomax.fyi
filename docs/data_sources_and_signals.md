@@ -478,7 +478,7 @@ Hosting constraint: collector is a cron tick, not a daemon (D2).
 | Week 1 | Steam OpenID login, fetch own library, read-only dashboard (completion %, playtime). **First live webapp.** **Done.** |
 | Week 2 | Scoring v1: S1 conditional rarity (cross-game) + SteamSpy owner bands for noise rejection, confidence values, Bronze/Silver/Gold/Diamond global tiers (D12). Within-game ordering uses positional index until S6/S2/S9 land. **Done** (`2026-10-17-v1`). |
 | Week 3 | S6 regex/keyword NLP prior, quick-wins view, filters. **Done** (`2026-10-17-v2`): `GetSchemaForGame` fetch + `schema_snapshots`, `scoring/nlp.ts` classifier (±5 nudge, `nlp_flags`), `prior_difficulty` (Layer-1), `GET /api/games/:appid/achievements`, game detail view with tier filters + locked/quick-win toggles + search. |
-| Week 4 | ~~S10 voting widget~~ **removed (2026-10-17)**. Remaining: methodology page, attribution footer, GDPR export/delete. |
+| Week 4 | ~~S10 voting widget~~ **removed (2026-10-17)**. Methodology page, attribution footer, GDPR export/delete. **Done** (2026-10-28): `/methodology` view, site-wide footer, `GET /api/account/export` + `DELETE /api/account`. |
 | Week 4.5 | Hidden-achievement descriptions via `steamcommunity.com` (D4 amendment), expose per-achievement score metric, achievement icons, library search, header art via store API (`games.header_image`). **Done.** |
 
 Phase 2 (once corpus data matures — calendar-driven, not fixed):

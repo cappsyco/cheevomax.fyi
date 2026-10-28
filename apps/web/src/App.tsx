@@ -16,9 +16,13 @@ import { AchievementsPage } from './AchievementsPage';
 import { Next100Page } from './Next100Page';
 import { DiscoverPage } from './DiscoverPage';
 import { ProfilePage } from './ProfilePage';
+import { AccountPage } from './AccountPage';
+import { MethodologyPage } from './MethodologyPage';
+import { Footer } from './Footer';
 import {
   CloseIcon,
   CompassIcon,
+  DashboardIcon,
   MenuIcon,
   SignOutIcon,
   SyncIcon,
@@ -110,6 +114,19 @@ function LoginScreen() {
           Steam OpenID sign-in — your password never touches Cheevomax.
         </p>
       </div>
+
+      <p className="relative max-w-md text-center text-xs text-slate-600">
+        Data from the{' '}
+        <a
+          href="https://steamcommunity.com/dev"
+          target="_blank"
+          rel="noreferrer"
+          className="text-slate-500 hover:text-slate-300"
+        >
+          Steam Web API
+        </a>
+        . Owner estimates from SteamSpy. Not affiliated with Valve.
+      </p>
     </div>
   );
 }
@@ -129,12 +146,18 @@ function appidFromLocation(): number | null {
   return Number.isInteger(appid) && appid > 0 ? appid : null;
 }
 
-type PageView = 'all-achievements' | 'next-100' | 'discover';
+type PageView = 'all-achievements' | 'next-100' | 'discover' | 'methodology' | 'profile';
 
 function viewFromLocation(): PageView | null {
   const params = new URLSearchParams(window.location.search);
   const v = params.get(VIEW_PARAM);
-  return v === 'all-achievements' || v === 'next-100' || v === 'discover' ? v : null;
+  return v === 'all-achievements' ||
+    v === 'next-100' ||
+    v === 'discover' ||
+    v === 'methodology' ||
+    v === 'profile'
+    ? v
+    : null;
 }
 
 /**
@@ -154,7 +177,9 @@ function backLabelFor(from: string | null): string {
   if (from === 'view:next-100') return 'Back to Next 100%';
   if (from === 'view:all-achievements') return 'Back to your achievements';
   if (from === 'view:discover') return 'Back to Discover';
-  return 'Back to profile';
+  if (from === 'view:methodology') return 'Back to methodology';
+  if (from === 'view:profile') return 'Back to profile';
+  return 'Back to dashboard';
 }
 
 function NavLink({
@@ -312,6 +337,13 @@ export function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  // Each view is a new page conceptually, but the SPA keeps the scroll offset.
+  // Without this, following a link (e.g. the footer) from the bottom of a long
+  // page lands at the bottom of the destination.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view, selectedAppId]);
+
   const openGame = useCallback((appid: number) => {
     const nextFrom = view === null ? 'library' : `view:${view}`;
     const params = new URLSearchParams(window.location.search);
@@ -417,17 +449,71 @@ export function App() {
     setView(null);
   }, []);
 
+  const openMethodology = useCallback(() => {
+    const nextFrom = selectedAppId !== null
+      ? 'game'
+      : view === null
+        ? 'library'
+        : `view:${view}`;
+    const params = new URLSearchParams(window.location.search);
+    params.set(VIEW_PARAM, 'methodology');
+    params.delete(GAME_PARAM);
+    window.history.pushState({ view: 'methodology', from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
+    setSelectedAppId(null);
+    setFrom(nextFrom);
+    setView('methodology');
+  }, [selectedAppId, view]);
+
+  const closeMethodology = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    params.delete(VIEW_PARAM);
+    if (window.history.state?.view === 'methodology') {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(null, '', params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl());
+    setFrom(null);
+    setView(null);
+  }, []);
+
   const handleSync = useCallback(() => {
     void runSync();
   }, [runSync]);
 
-  const openProfile = useCallback(() => {
+  const openDashboard = useCallback(() => {
     if (selectedAppId === null && view === null) return;
     window.history.pushState(null, '', libraryUrl());
     setSelectedAppId(null);
     setView(null);
     setFrom(null);
   }, [selectedAppId, view]);
+
+  const openProfile = useCallback(() => {
+    const nextFrom = selectedAppId !== null
+      ? 'game'
+      : view === null
+        ? 'library'
+        : `view:${view}`;
+    const params = new URLSearchParams(window.location.search);
+    params.set(VIEW_PARAM, 'profile');
+    params.delete(GAME_PARAM);
+    window.history.pushState({ view: 'profile', from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
+    setSelectedAppId(null);
+    setFrom(nextFrom);
+    setView('profile');
+  }, [selectedAppId, view]);
+
+  const closeProfile = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    params.delete(VIEW_PARAM);
+    if (window.history.state?.view === 'profile') {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(null, '', params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl());
+    setFrom(null);
+    setView(null);
+  }, []);
 
   const handleLogout = useCallback(async () => {
     await logout();
@@ -488,6 +574,11 @@ export function App() {
 
         <nav className="hidden items-center gap-1 sm:flex">
           <NavLink
+            onClick={openDashboard}
+            icon={<DashboardIcon />}
+            label="Dashboard"
+          />
+          <NavLink
             onClick={openDiscover}
             icon={<CompassIcon />}
             label="Discover"
@@ -525,6 +616,12 @@ export function App() {
         {menuOpen && (
           <div className="absolute inset-x-0 top-full z-20 border-b border-slate-800 bg-slate-950 p-3 shadow-lg sm:hidden">
             <nav className="flex flex-col gap-1">
+              <MobileNavLink
+                onClick={openDashboard}
+                icon={<DashboardIcon />}
+                label="Dashboard"
+                close={() => setMenuOpen(false)}
+              />
               <MobileNavLink
                 onClick={openDiscover}
                 icon={<CompassIcon />}
@@ -637,12 +734,27 @@ export function App() {
           />
         ) : view === 'discover' ? (
           <DiscoverPage onBack={closeDiscover} backLabel={backLabel} />
+        ) : view === 'methodology' ? (
+          <MethodologyPage onBack={closeMethodology} backLabel={backLabel} />
+        ) : view === 'profile' ? (
+          <AccountPage
+            me={me as Me}
+            onBack={closeProfile}
+            backLabel={backLabel}
+            onSignOut={handleLogout}
+            onAccountDeleted={handleLogout}
+          />
         ) : selectedAppId !== null ? (
           <GameDetail appid={selectedAppId} onBack={closeGame} backLabel={backLabel} />
         ) : (
-          <ProfilePage library={library} onOpenGame={openGame} />
+          <ProfilePage
+            library={library}
+            onOpenGame={openGame}
+            onOpenMethodology={openMethodology}
+          />
         )}
       </main>
+      <Footer onOpenMethodology={openMethodology} />
     </div>
   );
 }

@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMoreLike, parseStoreTags } from '../../../packages/shared/src/steam/store-tags';
+import {
+  parseMoreLike,
+  parseReviewSummary,
+  parseStoreTags,
+  reviewMeetsMinimum,
+} from '../../../packages/shared/src/steam/store-tags';
 import { scoreTagTaste, tagOverlap } from '../../../packages/shared/src/recs/tagTaste';
 
 test('parseStoreTags extracts app_tag anchors and drops boilerplate', () => {
@@ -59,4 +64,27 @@ test('scoreTagTaste returns [] when the profile has no tags', () => {
     candidates: new Map([[10, ['Action']]]),
   });
   assert.deepEqual(matches, []);
+});
+
+test('parseReviewSummary handles Steam\'s mixed-case summary markup', () => {
+  assert.equal(
+    parseReviewSummary('<span class="game_review_summary mixed">Mixed</span>'),
+    'mixed',
+  );
+  assert.equal(
+    parseReviewSummary('<span class="game_review_summary very_positive">Very Positive</span>'),
+    'very positive',
+  );
+  assert.equal(parseReviewSummary('<html>no review block</html>'), null);
+});
+
+test('reviewMeetsMinimum requires Mostly Positive or better', () => {
+  assert.equal(reviewMeetsMinimum('mixed'), false);
+  assert.equal(reviewMeetsMinimum('mostly negative'), false);
+  assert.equal(reviewMeetsMinimum('mostly positive'), true);
+  assert.equal(reviewMeetsMinimum('very positive'), true);
+  assert.equal(reviewMeetsMinimum('overwhelmingly positive'), true);
+  // Unknown/missing summaries do not block (store page may not render one).
+  assert.equal(reviewMeetsMinimum(null), true);
+  assert.equal(reviewMeetsMinimum('no user reviews'), true);
 });

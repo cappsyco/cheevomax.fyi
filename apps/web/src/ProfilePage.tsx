@@ -73,10 +73,12 @@ function CompletionTierCard({
   unlocked,
   totalAchievements,
   tiers,
+  onOpenMethodology,
 }: {
   unlocked: number;
   totalAchievements: number;
   tiers: Record<Tier, number>;
+  onOpenMethodology?: () => void;
 }) {
   const total = TIERS.reduce((sum, t) => sum + (tiers[t] ?? 0), 0);
   return (
@@ -85,8 +87,19 @@ function CompletionTierCard({
         <div className="text-xs uppercase tracking-wide text-slate-500">
           Unlocked by difficulty
         </div>
-        <div className="text-xs text-slate-500">
-          {unlocked.toLocaleString()} of {totalAchievements.toLocaleString()} achievements
+        <div className="flex items-baseline gap-3 text-xs text-slate-500">
+          {onOpenMethodology && (
+            <button
+              type="button"
+              onClick={onOpenMethodology}
+              className="text-sky-400 hover:underline"
+            >
+              How scoring works
+            </button>
+          )}
+          <span>
+            {unlocked.toLocaleString()} of {totalAchievements.toLocaleString()} achievements
+          </span>
         </div>
       </div>
 
@@ -165,9 +178,11 @@ function MarqueeCard({
 export function ProfilePage({
   library,
   onOpenGame,
+  onOpenMethodology,
 }: {
   library: Library | null;
   onOpenGame: (appid: number) => void;
+  onOpenMethodology?: () => void;
 }) {
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -210,9 +225,9 @@ export function ProfilePage({
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-semibold">Profile</h1>
+      <h1 className="mb-1 text-2xl font-semibold">Dashboard</h1>
       <p className="mb-5 text-sm text-slate-400">
-        Your achievement dashboard and game library.
+        Your achievement overview and game library.
       </p>
 
       {summaryError && (
@@ -246,6 +261,7 @@ export function ProfilePage({
               unlocked={summary.unlocked}
               totalAchievements={summary.totalAchievements}
               tiers={summary.tiers}
+              onOpenMethodology={onOpenMethodology}
             />
           </div>
 
@@ -356,6 +372,7 @@ export function ProfilePage({
           )}
         </>
       )}
+
     </div>
   );
 }
