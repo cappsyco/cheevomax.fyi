@@ -257,13 +257,17 @@ export function App() {
   // Without this guard React renders the error banner one last time on the
   // dying page (while the new one boots) — a red flash on every refresh.
   const unloadingRef = useRef(false);
+  // Firefox can reject in-flight fetches before `pagehide` fires, so the flag is
+  // also set on `beforeunload`, which always runs first.
   useEffect(() => {
-    const onPageHide = () => { unloadingRef.current = true; };
+    const onUnload = () => { unloadingRef.current = true; };
     const onPageShow = () => { unloadingRef.current = false; };
-    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', onUnload);
     window.addEventListener('pageshow', onPageShow);
     return () => {
-      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', onUnload);
       window.removeEventListener('pageshow', onPageShow);
     };
   }, []);
