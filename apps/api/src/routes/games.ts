@@ -9,24 +9,7 @@ import {
 } from '@cheevomax/shared';
 import { requireUser } from './me';
 import type { Deps } from '../deps';
-
-function legacyHeaderUrl(appid: number): string {
-  return `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/header.jpg`;
-}
-
-function headerUrl(appid: number, stored: string | null): string {
-  return stored && stored.length > 0 ? stored : legacyHeaderUrl(appid);
-}
-
-function parseFlags(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as string[]) : [];
-  } catch {
-    return [];
-  }
-}
+import { headerUrl, parseFlags } from '../format';
 
 export function registerGamesRoutes(app: FastifyInstance, deps: Deps): void {
   app.get<{ Params: { appid: string } }>(
@@ -92,8 +75,8 @@ export function registerGamesRoutes(app: FastifyInstance, deps: Deps): void {
         globalPct: r.globalPct,
         tier: r.finalDifficulty == null ? null : tierForScore(r.finalDifficulty),
         finalDifficulty: r.finalDifficulty,
-        calibratedDifficulty: (r as any).calibratedDifficulty ?? null,
-        priorDifficulty: (r as any).priorDifficulty ?? null,
+        calibratedDifficulty: r.calibratedDifficulty,
+        priorDifficulty: r.priorDifficulty,
         confidence: r.confidence,
         nlpPrior: r.nlpPrior,
         nlpFlags: parseFlags(r.nlpFlags),

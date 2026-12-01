@@ -25,7 +25,15 @@ export function extractSteamId(claimedId: string): string | null {
 
 export async function verifyAssertion(
   query: Record<string, unknown>,
+  expectedReturnTo: string,
 ): Promise<string | null> {
+  if (query['openid.return_to'] !== expectedReturnTo) return null;
+
+  // Only the fields Steam signed are covered by the signature; an unsigned
+  // claimed_id could be swapped for another account's.
+  const signed = typeof query['openid.signed'] === 'string' ? query['openid.signed'].split(',') : [];
+  if (!signed.includes('claimed_id') || !signed.includes('return_to')) return null;
+
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (key.startsWith('openid.') && typeof value === 'string') {

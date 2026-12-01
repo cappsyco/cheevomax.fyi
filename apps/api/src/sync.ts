@@ -96,12 +96,15 @@ export async function startLibrarySync(
   const owned = await steam.getOwnedGames(steamId);
   const now = Date.now();
 
+  const ownedAppids = owned.map((game) => game.appid);
   const noAchievements = new Set(
-    (await db
-      .select({ appid: games.appid })
-      .from(games)
-      .where(eq(games.totalAchievements, 0))
-    ).map((row) => row.appid),
+    ownedAppids.length === 0
+      ? []
+      : (await db
+          .select({ appid: games.appid })
+          .from(games)
+          .where(and(eq(games.totalAchievements, 0), inArray(games.appid, ownedAppids)))
+        ).map((row) => row.appid),
   );
   const kept = owned.filter((game) => !noAchievements.has(game.appid));
 
@@ -308,11 +311,19 @@ async function advanceLibrarySyncJob(
     }
     schema = await mergeHiddenDescriptions(db, community, appid, schema);
 
-    let headerImage: string | null = null;
-    try {
-      headerImage = (await store.getAppDetails(appid))?.headerImage ?? null;
-    } catch (error) {
-      console.warn(`[sync] Failed to fetch store image for app ${appid}`, error);
+    // Header art only needs fetching once per game; the collector backfills the rest.
+    const [known] = await db
+      .select({ headerImage: games.headerImage })
+      .from(games)
+      .where(eq(games.appid, appid))
+      .limit(1);
+    let headerImage: string | null = known?.headerImage ?? null;
+    if (known?.headerImage == null) {
+      try {
+        headerImage = (await store.getAppDetails(appid))?.headerImage ?? null;
+      } catch (error) {
+        console.warn(`[sync] Failed to fetch store image for app ${appid}`, error);
+      }
     }
 
     const unlocked = achievements.filter((achievement) => achievement.achieved).length;

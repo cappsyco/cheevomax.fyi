@@ -1,4 +1,13 @@
-import { closeSync, mkdirSync, openSync, statSync, unlinkSync, writeSync } from 'node:fs';
+import {
+  closeSync,
+  linkSync,
+  mkdirSync,
+  openSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeSync,
+} from 'node:fs';
 import { dirname } from 'node:path';
 
 export class LockHeldError extends Error {
@@ -6,6 +15,42 @@ export class LockHeldError extends Error {
     super(message);
     this.name = 'LockHeldError';
   }
+}
+
+/**
+ * Move a stale lock out of the way without risking a live one. The rename is
+ * atomic, so only one process can park a given file; if the file we parked is
+ * not the stale one we inspected, another process had just replaced it with a
+ * fresh lock, and we put it back. Returns true when the stale lock is gone.
+ */
+function stealStaleLock(lockPath: string, staleMs: number): boolean {
+  let inspected;
+  try {
+    inspected = statSync(lockPath);
+  } catch {
+    return true;
+  }
+  if (Date.now() - inspected.mtimeMs <= staleMs) return false;
+
+  const parked = `${lockPath}.stale-${process.pid}-${Date.now()}`;
+  try {
+    renameSync(lockPath, parked);
+  } catch {
+    return true;
+  }
+
+  if (statSync(parked).ino !== inspected.ino) {
+    try {
+      linkSync(parked, lockPath);
+    } catch {
+      // Someone created a lock in the gap; they now hold it.
+    }
+    unlinkSync(parked);
+    return false;
+  }
+
+  unlinkSync(parked);
+  return true;
 }
 
 /**
@@ -42,16 +87,14 @@ export function acquireLock(lockPath: string, staleMs: number): () => void {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
 
-      const ageMs = Date.now() - statSync(lockPath).mtimeMs;
-      if (ageMs > staleMs && attempt === 0) {
-        try {
-          unlinkSync(lockPath);
-        } catch {
-          // raced with the owner; retry will surface EEXIST again
-        }
+      if (attempt === 0 && stealStaleLock(lockPath, staleMs)) continue;
+
+      let ageMs = 0;
+      try {
+        ageMs = Date.now() - statSync(lockPath).mtimeMs;
+      } catch {
         continue;
       }
-
       throw new LockHeldError(
         `Collector lock is held: ${lockPath} (age ${Math.round(ageMs / 1000)}s)`,
       );

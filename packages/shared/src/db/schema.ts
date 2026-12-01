@@ -22,6 +22,20 @@ export const users = mysqlTable('users', {
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
 });
 
+/** Server-side login sessions. The cookie carries only the random id. */
+export const sessions = mysqlTable(
+  'sessions',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    userId: int('user_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [index('idx_sessions_user').on(t.userId)],
+);
+
 export const games = mysqlTable('games', {
   appid: int('appid').primaryKey(),
   name: text('name'),
@@ -50,6 +64,16 @@ export const games = mysqlTable('games', {
 export const steamTags = mysqlTable('steam_tags', {
   appid: int('appid').primaryKey(),
   tags: text('tags'),
+  fetchedAt: bigint('fetched_at', { mode: 'number' }).notNull(),
+});
+
+/**
+ * Cache of "more like this" candidate appids per profile game. Comma-separated,
+ * in Steam's relevance order. Refetched after TAGS_MAX_AGE_MS like tags.
+ */
+export const steamMoreLike = mysqlTable('steam_more_like', {
+  appid: int('appid').primaryKey(),
+  candidates: text('candidates').notNull(),
   fetchedAt: bigint('fetched_at', { mode: 'number' }).notNull(),
 });
 

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { and, desc, eq, isNull, or, gt, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
   achievementStats,
   DEFAULT_TIERS,
@@ -82,7 +82,13 @@ export function registerProfileRoutes(app: FastifyInstance, deps: Deps): void {
           eq(achievementStats.achievementApiName, userAchievements.achievementApiName),
         ),
       )
-      .where(and(eq(userAchievements.userId, user.id), eq(userAchievements.unlocked, 1)))
+      .where(
+        and(
+          eq(userAchievements.userId, user.id),
+          eq(userAchievements.unlocked, 1),
+          isNotNull(achievementStats.finalDifficulty),
+        ),
+      )
       .groupBy(sql`1`);
 
     const tiers: Record<string, number> = {};

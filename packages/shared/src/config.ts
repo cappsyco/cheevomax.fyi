@@ -34,6 +34,11 @@ const EnvSchema = z.object({
   PUBLIC_API_URL: z.url().default('http://localhost:3000'),
   SESSION_SECRET: z.string().min(16).optional(),
   SESSION_TTL_MS: z.coerce.number().int().positive().default(30 * 24 * 60 * 60 * 1000),
+  /**
+   * Fastify trustProxy: which upstream hops may set X-Forwarded-* headers.
+   * Accepts 'loopback' (default), a comma-separated IP/CIDR list, or 'false'.
+   */
+  TRUST_PROXY: z.string().default('loopback'),
   LIBRARY_SYNC_BATCH_SIZE: z.coerce.number().int().positive().default(1),
 });
 

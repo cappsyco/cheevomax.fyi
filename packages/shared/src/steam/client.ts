@@ -52,6 +52,13 @@ export class SteamApiKeyRequiredError extends Error {
   }
 }
 
+/** Steam URLs carry the API key in the query string; never let it reach an error message or log. */
+function redactUrl(url: URL): string {
+  const safe = new URL(url.toString());
+  if (safe.searchParams.has('key')) safe.searchParams.set('key', 'REDACTED');
+  return safe.toString();
+}
+
 export class SteamHttpError extends Error {
   constructor(
     public readonly status: number,
@@ -291,11 +298,11 @@ export class SteamClient {
         await this.backoff(attempt);
         return this.requestJson<T>(url, attempt + 1);
       }
-      throw new SteamHttpError(response.status, url.toString());
+      throw new SteamHttpError(response.status, redactUrl(url));
     }
 
     if (!response.ok) {
-      throw new SteamHttpError(response.status, url.toString());
+      throw new SteamHttpError(response.status, redactUrl(url));
     }
 
     return (await response.json()) as T;

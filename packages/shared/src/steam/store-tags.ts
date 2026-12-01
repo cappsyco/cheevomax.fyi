@@ -141,18 +141,14 @@ export class StoreTagsClient {
   }
 
   /**
-   * "More like this" candidate appids for an appid. Returns [] on failure so a
-   * single bad seed cannot abort a discovery run.
+   * "More like this" candidate appids for an appid. Throws on failure so the
+   * caller can avoid caching a transient miss as an empty result.
    */
   async getMoreLike(appid: number): Promise<number[]> {
     const url = new URL(`${this.options.baseUrl}/recommended/morelike/app/${appid}/`);
     url.searchParams.set('cc', this.countryCode);
     url.searchParams.set('l', this.language);
-    try {
-      return parseMoreLike(await this.requestHtml(url));
-    } catch {
-      return [];
-    }
+    return parseMoreLike(await this.requestHtml(url));
   }
 
   private async requestHtml(url: URL, attempt = 0): Promise<string> {

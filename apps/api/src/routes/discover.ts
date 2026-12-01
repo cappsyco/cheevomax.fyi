@@ -1,9 +1,9 @@
-import type { FastifyInstance } from 'fastify';
-import { config, discoverFor, refreshDiscover } from '@cheevomax/shared';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { and, eq } from 'drizzle-orm';
+import { config, discoverBlacklist, discoverFor, discoverProfileBlacklist, refreshDiscover } from '@cheevomax/shared';
 import { requireUser } from './me';
 import type { Deps } from '../deps';
-import { and, eq } from 'drizzle-orm';
-import { discoverBlacklist, discoverProfileBlacklist } from '@cheevomax/shared';
+import { createRateLimiter, rejectIfLimited } from '../rate-limit';
 
 /**
  * Discover: unowned games ranked by similarity to the user's completed games.
@@ -18,37 +18,47 @@ import { discoverBlacklist, discoverProfileBlacklist } from '@cheevomax/shared';
 /** Per-user refresh-in-flight guard (single API process; collector also warms). */
 const refreshing = new Set<number>();
 
+/** Automatic refreshes run at most once per window per user; a visit inside the window reads the cache. */
+const autoRefreshLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 1 });
+/** Forced refreshes re-validate every candidate, so they are rarer still. */
+const forceRefreshLimiter = createRateLimiter({ windowMs: 5 * 60 * 1000, max: 1 });
+
+/** Start a background refresh unless one is already running for this user. */
+function startRefresh(deps: Deps, request: FastifyRequest, userId: number, force: boolean): boolean {
+  if (refreshing.has(userId)) return false;
+  refreshing.add(userId);
+  void refreshDiscover(
+    {
+      db: deps.db,
+      store: deps.store,
+      storeTags: deps.storeTags,
+      tagBudget: config.DISCOVER_TAG_BUDGET,
+      maxCandidates: config.DISCOVER_MAX_CANDIDATES,
+    },
+    userId,
+    force,
+  )
+    .catch((error) => {
+      request.log.error({ err: error }, 'discover refresh failed');
+    })
+    .finally(() => {
+      refreshing.delete(userId);
+    });
+  return true;
+}
+
 export function registerDiscoverRoutes(app: FastifyInstance, deps: Deps): void {
   app.get('/api/discover', async (request, reply) => {
     const user = await requireUser(deps, request, reply);
     if (!user) return;
 
-    const query = request.query as { refresh?: string; limit?: string; force?: string };
+    const query = request.query as { refresh?: string; limit?: string };
     const limitRaw = Number(query.limit);
     const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : 60;
-    const force = query.force === '1' || query.force === 'true';
 
     let refreshingNow = false;
-    if (query.refresh !== '0' && !refreshing.has(user.id)) {
-      refreshing.add(user.id);
-      refreshingNow = true;
-      void refreshDiscover(
-        {
-          db: deps.db,
-          store: deps.store,
-          storeTags: deps.storeTags,
-          tagBudget: config.DISCOVER_TAG_BUDGET,
-          maxCandidates: config.DISCOVER_MAX_CANDIDATES,
-        },
-        user.id,
-        force,
-      )
-        .catch((error) => {
-          request.log.error({ err: error }, 'discover refresh failed');
-        })
-        .finally(() => {
-          refreshing.delete(user.id);
-        });
+    if (query.refresh !== '0' && autoRefreshLimiter.consume(String(user.id)) === null) {
+      refreshingNow = startRefresh(deps, request, user.id, false);
     }
 
     const games = await discoverFor(deps.db, user.id, limit);
@@ -60,10 +70,18 @@ export function registerDiscoverRoutes(app: FastifyInstance, deps: Deps): void {
     });
   });
 
+  app.post('/api/discover/refresh', async (request, reply) => {
+    const user = await requireUser(deps, request, reply);
+    if (!user) return;
+    if (rejectIfLimited(forceRefreshLimiter, String(user.id), reply)) return;
+
+    reply.send({ refreshing: startRefresh(deps, request, user.id, true) });
+  });
+
   app.post('/api/discover/blacklist', async (request, reply) => {
     const user = await requireUser(deps, request, reply);
     if (!user) return;
-    const body = request.body as { appid?: number };
+    const body = (request.body ?? {}) as { appid?: number };
     const appid = Number(body.appid);
     if (!Number.isInteger(appid) || appid <= 0) {
       reply.code(400).send({ error: 'bad_request' });
@@ -95,7 +113,7 @@ export function registerDiscoverRoutes(app: FastifyInstance, deps: Deps): void {
   app.post('/api/discover/profile-blacklist', async (request, reply) => {
     const user = await requireUser(deps, request, reply);
     if (!user) return;
-    const body = request.body as { appid?: number };
+    const body = (request.body ?? {}) as { appid?: number };
     const appid = Number(body.appid);
     if (!Number.isInteger(appid) || appid <= 0) {
       reply.code(400).send({ error: 'bad_request' });

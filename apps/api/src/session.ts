@@ -3,14 +3,15 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 export const SESSION_COOKIE = 'cm_session';
 
-export interface Session {
-  steamId: string;
+/** Signed cookie contents. The session row in the database is the source of truth. */
+export interface SessionToken {
+  id: string;
   exp: number;
 }
 
 export interface SessionManager {
-  set(reply: FastifyReply, steamId: string): void;
-  get(request: FastifyRequest): Session | null;
+  issue(reply: FastifyReply, sessionId: string, expiresAt: number): void;
+  read(request: FastifyRequest): SessionToken | null;
   clear(reply: FastifyReply): void;
 }
 
@@ -18,9 +19,8 @@ function sign(payload: string, secret: string): string {
   return createHmac('sha256', secret).update(payload).digest('base64url');
 }
 
-export function createSession(
+export function createSessionManager(
   secret: string,
-  ttlMs: number,
   secure: boolean,
 ): SessionManager {
   const cookieOptions = {
@@ -31,16 +31,16 @@ export function createSession(
   };
 
   return {
-    set(reply, steamId) {
-      const session: Session = { steamId, exp: Date.now() + ttlMs };
-      const payload = Buffer.from(JSON.stringify(session)).toString('base64url');
+    issue(reply, sessionId, expiresAt) {
+      const token: SessionToken = { id: sessionId, exp: expiresAt };
+      const payload = Buffer.from(JSON.stringify(token)).toString('base64url');
       reply.setCookie(SESSION_COOKIE, `${payload}.${sign(payload, secret)}`, {
         ...cookieOptions,
-        maxAge: Math.floor(ttlMs / 1000),
+        maxAge: Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)),
       });
     },
 
-    get(request) {
+    read(request) {
       const raw = request.cookies[SESSION_COOKIE];
       if (!raw) return null;
 
@@ -54,11 +54,11 @@ export function createSession(
       if (!timingSafeEqual(Buffer.from(provided), Buffer.from(expected))) return null;
 
       try {
-        const session = JSON.parse(
+        const token = JSON.parse(
           Buffer.from(payload, 'base64url').toString('utf8'),
-        ) as Session;
-        if (typeof session.steamId !== 'string' || session.exp < Date.now()) return null;
-        return session;
+        ) as SessionToken;
+        if (typeof token.id !== 'string' || token.exp < Date.now()) return null;
+        return token;
       } catch {
         return null;
       }

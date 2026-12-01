@@ -15,6 +15,12 @@ import { registerDiscoverRoutes } from './routes/discover';
 import { registerProfileRoutes } from './routes/profile';
 import { registerAccountRoutes } from './routes/account';
 
+function parseTrustProxy(raw: string): boolean | string[] {
+  if (raw === 'false') return false;
+  if (raw === 'true') return true;
+  return raw.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
+}
+
 async function main(): Promise<void> {
   if (!config.STEAM_API_KEY) {
     console.warn(
@@ -23,7 +29,7 @@ async function main(): Promise<void> {
   }
 
   const deps = await buildDeps();
-  const app = Fastify({ logger: true, trustProxy: true });
+  const app = Fastify({ logger: true, trustProxy: parseTrustProxy(config.TRUST_PROXY) });
   app.setErrorHandler((error: FastifyError, request, reply) => {
     const statusCode =
       typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode <= 599
@@ -35,7 +41,7 @@ async function main(): Promise<void> {
     reply.code(statusCode).send({
       statusCode,
       error: STATUS_CODES[statusCode] ?? 'Error',
-      message: error.message,
+      message: statusCode >= 500 ? (STATUS_CODES[statusCode] ?? 'Error') : error.message,
     });
   });
   app.addHook('onClose', async () => closeDb(deps.db));

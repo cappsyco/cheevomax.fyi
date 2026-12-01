@@ -14,7 +14,7 @@ import {
   StoreTagsClient as StoreTagsClientClass,
   TokenBucket,
 } from '@cheevomax/shared';
-import { createSession, type SessionManager } from './session';
+import { createSessionManager, type SessionManager } from './session';
 
 export interface Deps {
   db: Db;
@@ -59,7 +59,7 @@ export async function buildDeps(): Promise<Deps> {
   });
 
   const secure = config.WEB_ORIGIN.startsWith('https://');
-  const session = createSession(config.SESSION_SECRET, config.SESSION_TTL_MS, secure);
+  const session = createSessionManager(config.SESSION_SECRET, secure);
 
   return { db, steam, store, storeTags, community, session };
 }

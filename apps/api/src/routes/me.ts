@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { User } from '@cheevomax/shared';
-import { getUserBySteamId } from '../repo';
+import { getSessionUser } from '../repo';
 import type { Deps } from '../deps';
 
 export async function requireUser(
@@ -8,13 +8,13 @@ export async function requireUser(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<User | null> {
-  const session = deps.session.get(request);
-  if (!session) {
+  const token = deps.session.read(request);
+  if (!token) {
     reply.code(401).send({ error: 'unauthenticated' });
     return null;
   }
 
-  const user = await getUserBySteamId(deps.db, session.steamId);
+  const user = await getSessionUser(deps.db, token.id);
   if (!user) {
     reply.code(401).send({ error: 'unauthenticated' });
     return null;

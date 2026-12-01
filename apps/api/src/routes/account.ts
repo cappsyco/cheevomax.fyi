@@ -6,12 +6,18 @@ import {
   games,
   librarySyncJobs,
   playtimeSnapshots,
+  sessions,
   userAchievements,
   userGameProgress,
   users,
 } from '@cheevomax/shared';
 import { requireUser } from './me';
 import type { Deps } from '../deps';
+import { createRateLimiter, rejectIfLimited } from '../rate-limit';
+
+const HOUR_MS = 60 * 60 * 1000;
+const exportLimiter = createRateLimiter({ windowMs: HOUR_MS, max: 5 });
+const deleteLimiter = createRateLimiter({ windowMs: HOUR_MS, max: 3 });
 
 /**
  * GDPR-style data access: everything Cheevomax stores about the signed-in user,
@@ -22,6 +28,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: Deps): void {
   app.get('/api/account/export', async (request, reply) => {
     const user = await requireUser(deps, request, reply);
     if (!user) return;
+    if (rejectIfLimited(exportLimiter, String(user.id), reply)) return;
 
     const [progress, achievements, playtime, blacklist, profileBlacklist, syncJobs] =
       await Promise.all([
@@ -98,8 +105,10 @@ export function registerAccountRoutes(app: FastifyInstance, deps: Deps): void {
   app.delete('/api/account', async (request, reply) => {
     const user = await requireUser(deps, request, reply);
     if (!user) return;
+    if (rejectIfLimited(deleteLimiter, String(user.id), reply)) return;
 
     await deps.db.transaction(async (tx) => {
+      await tx.delete(sessions).where(eq(sessions.userId, user.id));
       await tx.delete(librarySyncJobs).where(eq(librarySyncJobs.userId, user.id));
       await tx.delete(playtimeSnapshots).where(eq(playtimeSnapshots.userId, user.id));
       await tx.delete(userAchievements).where(eq(userAchievements.userId, user.id));

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { blacklistDiscoverAppid, blacklistDiscoverProfile, fetchDiscover, type DiscoverGame, type DiscoverResponse } from './api';
+import { blacklistDiscoverAppid, blacklistDiscoverProfile, fetchDiscover, requestDiscoverRefresh, type DiscoverGame, type DiscoverResponse } from './api';
 import { ArrowLeftIcon } from './icons';
 
 function MatchBadge({ value }: { value: number }) {
@@ -132,10 +132,10 @@ export function DiscoverPage({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = () => {
+  const load = (refresh = true) => {
     setLoading(true);
     setError(null);
-    fetchDiscover()
+    return fetchDiscover(refresh)
       .then((res) => {
         setData(res);
         setLoading(false);
@@ -147,23 +147,7 @@ export function DiscoverPage({
   };
 
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    fetchDiscover()
-      .then((res) => {
-        if (cancelled) return;
-        setData(res);
-        setLoading(false);
-      })
-      .catch((e) => {
-        if (cancelled) return;
-        setError((e as Error).message);
-        setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    void load();
   }, []);
 
   const hideGame = async (appid: number) => {
@@ -187,11 +171,8 @@ export function DiscoverPage({
   const forceRefresh = () => {
     setLoading(true);
     setError(null);
-    fetchDiscover(true, true)
-      .then((res) => {
-        setData(res);
-        setLoading(false);
-      })
+    requestDiscoverRefresh()
+      .then(() => load(false))
       .catch((e) => {
         setError((e as Error).message);
         setLoading(false);

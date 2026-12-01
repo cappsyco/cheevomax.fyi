@@ -23,14 +23,11 @@ import {
 } from '../sync';
 import { requireUser } from './me';
 import type { Deps } from '../deps';
+import { headerUrl } from '../format';
+import { createRateLimiter, rejectIfLimited } from '../rate-limit';
 
-function legacyHeaderUrl(appid: number): string {
-  return `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/header.jpg`;
-}
-
-function headerUrl(appid: number, stored: string | null): string {
-  return stored && stored.length > 0 ? stored : legacyHeaderUrl(appid);
-}
+/** Starting a sync asks Steam for the full library, so it is throttled per user. */
+const syncStartLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 6 });
 
 type LibraryFilter = 'never' | 'played' | 'all' | 'foryou';
 
@@ -318,6 +315,7 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
   app.post('/api/library/sync', async (request, reply) => {
     const user = await requireUser(deps, request, reply);
     if (!user) return;
+    if (rejectIfLimited(syncStartLimiter, String(user.id), reply)) return;
 
     const result = await startLibrarySync(
       deps.db,

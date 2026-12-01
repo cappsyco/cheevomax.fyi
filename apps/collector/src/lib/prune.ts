@@ -3,6 +3,7 @@ import {
   achievementStats,
   crawlQueue,
   games,
+  userAchievements,
   userGameProgress,
   type Db,
 } from '@cheevomax/shared';
@@ -57,17 +58,19 @@ export async function pruneNoAchievementGames(
       ),
     );
 
-  const removed = await db
-    .delete(userGameProgress)
-    .where(
-      inArray(
-        userGameProgress.appid,
-        db
-          .select({ appid: games.appid })
-          .from(games)
-          .where(eq(games.totalAchievements, 0)),
-      ),
-    );
+  const noAchievementAppids = db
+    .select({ appid: games.appid })
+    .from(games)
+    .where(eq(games.totalAchievements, 0));
+
+  const removed = await db.transaction(async (tx) => {
+    await tx
+      .delete(userAchievements)
+      .where(inArray(userAchievements.appid, noAchievementAppids));
+    return tx
+      .delete(userGameProgress)
+      .where(inArray(userGameProgress.appid, noAchievementAppids));
+  });
 
   return { marked: marked[0].affectedRows, removed: removed[0].affectedRows };
 }

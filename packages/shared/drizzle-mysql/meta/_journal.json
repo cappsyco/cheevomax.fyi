@@ -36,6 +36,13 @@
       "when": 1793209619131,
       "tag": "0004_nebulous_jocasta",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1796145627485,
+      "tag": "0005_sessions_and_more_like_cache",
+      "breakpoints": true
     }
   ]
 }

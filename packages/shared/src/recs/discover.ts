@@ -10,13 +10,15 @@
 //   4. Score: tag-taste similarity (recs/tagTaste) + achievement-text cosine
 //      (recs/taste) where the candidate has been crawled, blended.
 
-import { and, count, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, isNull, ne, notExists, notInArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import {
   achievementStats,
+  crawlQueue,
   discoverBlacklist,
   discoverProfileBlacklist,
   games,
+  steamMoreLike,
   steamTags,
   userAchievements,
   userGameProgress,
@@ -50,6 +52,18 @@ export interface DiscoverProgress {
   resolved: number;
 }
 
+/** Store-page scrapes left for one refresh; tags and "more like this" share it. */
+interface ScrapeBudget {
+  remaining: number;
+}
+
+function parseIdList(cell: string): number[] {
+  return cell
+    .split(',')
+    .map((s) => Number(s))
+    .filter((n) => Number.isInteger(n) && n > 0);
+}
+
 /**
  * Split a comma-separated tag cell back into an array. Steam tags may contain
  * commas? They do not today, but we store with ", " so a single split is safe.
@@ -71,38 +85,51 @@ export async function cachedTagCount(db: Db): Promise<number> {
   return (await db.select({ n: count() }).from(steamTags))[0]?.n ?? 0;
 }
 
-async function tagsFor(db: Db, appids: number[]): Promise<Map<number, string[]>> {
+/**
+ * Cached tags for the given appids. `freshSince` drops rows fetched before that
+ * time, so callers that refresh can treat them as missing; ranking reads pass
+ * nothing and use whatever is cached.
+ */
+async function tagsFor(db: Db, appids: number[], freshSince?: number): Promise<Map<number, string[]>> {
   if (appids.length === 0) return new Map();
   const rows = await db
     .select({ appid: steamTags.appid, tags: steamTags.tags })
     .from(steamTags)
-    .where(inArray(steamTags.appid, appids));
+    .where(
+      and(
+        inArray(steamTags.appid, appids),
+        freshSince === undefined ? undefined : gt(steamTags.fetchedAt, freshSince),
+      ),
+    );
   return new Map(rows.map((r) => [r.appid, parseTagCell(r.tags)]));
 }
 
 /**
  * Fetch tags for the given appids, using the cache and scraping (and caching)
- * anything missing. `budget` caps new scrapes; already-cached appids are free.
+ * anything missing or older than TAGS_MAX_AGE_MS. Failed scrapes are not cached.
  */
-export async function ensureTags(
+async function ensureTags(
   deps: DiscoverDeps,
   appids: number[],
+  budget: ScrapeBudget,
 ): Promise<{ tags: Map<number, string[]>; fetched: number; cached: number }> {
   const unique = [...new Set(appids)];
-  const cached = await tagsFor(deps.db, unique);
+  const cached = await tagsFor(deps.db, unique, Date.now() - TAGS_MAX_AGE_MS);
   const missing = unique.filter((id) => !cached.has(id));
   let fetched = 0;
-  const now = Date.now();
 
   for (const appid of missing) {
-    if (fetched >= deps.tagBudget) break;
-    let tags: string[] = [];
+    if (budget.remaining <= 0) break;
+    budget.remaining -= 1;
+    fetched += 1;
+    let tags: string[];
     try {
       tags = await deps.storeTags.getTags(appid);
     } catch {
-      tags = [];
+      // Transient failure: leave uncached so the next refresh retries it.
+      continue;
     }
-    fetched += 1;
+    const now = Date.now();
     await deps.db
       .insert(steamTags)
       .values({ appid, tags: serializeTags(tags), fetchedAt: now })
@@ -111,6 +138,19 @@ export async function ensureTags(
   }
 
   return { tags: cached, fetched, cached: cached.size - fetched };
+}
+
+async function moreLikeFor(
+  db: Db,
+  appids: number[],
+  freshSince: number,
+): Promise<Map<number, number[]>> {
+  if (appids.length === 0) return new Map();
+  const rows = await db
+    .select({ appid: steamMoreLike.appid, candidates: steamMoreLike.candidates })
+    .from(steamMoreLike)
+    .where(and(inArray(steamMoreLike.appid, appids), gt(steamMoreLike.fetchedAt, freshSince)));
+  return new Map(rows.map((r) => [r.appid, parseIdList(r.candidates)]));
 }
 
 /**
@@ -145,10 +185,27 @@ async function seedCandidates(
   profileAppids: number[],
   ownedAppids: Set<number>,
   maxCandidates: number,
+  budget: ScrapeBudget,
 ): Promise<number[]> {
+  const cachedMoreLike = await moreLikeFor(deps.db, profileAppids, Date.now() - TAGS_MAX_AGE_MS);
   const votes = new Map<number, number>();
   for (const appid of profileAppids) {
-    const more = await deps.storeTags.getMoreLike(appid);
+    let more = cachedMoreLike.get(appid);
+    if (!more) {
+      if (budget.remaining <= 0) continue;
+      budget.remaining -= 1;
+      try {
+        more = await deps.storeTags.getMoreLike(appid);
+      } catch {
+        continue;
+      }
+      const now = Date.now();
+      const cell = more.join(',');
+      await deps.db
+        .insert(steamMoreLike)
+        .values({ appid, candidates: cell, fetchedAt: now })
+        .onDuplicateKeyUpdate({ set: { candidates: cell, fetchedAt: now } });
+    }
     for (const candidate of more) {
       if (candidate === appid || ownedAppids.has(candidate)) continue;
       votes.set(candidate, (votes.get(candidate) ?? 0) + 1);
@@ -180,9 +237,20 @@ async function resolveCandidates(
 ): Promise<number[]> {
   if (candidates.length === 0) return [];
   const existing = await deps.db
-    .select({ appid: games.appid, total: games.totalAchievements, name: games.name })
+    .select({
+      appid: games.appid,
+      total: games.totalAchievements,
+      name: games.name,
+      source: games.source,
+    })
     .from(games)
     .where(inArray(games.appid, candidates));
+  // Rows owned by library sync (or pre-dating the source column) must never be
+  // rewritten or deleted by a discover refresh, or their achievement counts break.
+  const foreign = new Set(
+    existing.filter((r) => r.source !== 'discover').map((r) => r.appid),
+  );
+  candidates = candidates.filter((id) => !foreign.has(id));
   const known = new Set(existing.map((r) => r.appid));
   // A forced refresh re-validates rows we already cached, so stale entries
   // (e.g. an unreleased game that has now launched, or vice versa) get fixed.
@@ -192,6 +260,7 @@ async function resolveCandidates(
     ? []
     : existing
         .filter((r) => {
+          if (foreign.has(r.appid)) return false;
           if (r.total === 0) return false;
           const name = r.name?.toLowerCase() ?? '';
           if (name.includes(' demo')) return false;
@@ -262,8 +331,21 @@ async function resolveCandidates(
     }
   }
   // A forced refresh drops rows that no longer qualify so they stop showing up.
+  // Rows still referenced by crawl_queue cannot be deleted (foreign key), and
+  // they are not discover-only rows anyway, so they are left in place.
   if (force && rejected.length > 0) {
-    await deps.db.delete(games).where(inArray(games.appid, rejected));
+    await deps.db.delete(games).where(
+      and(
+        inArray(games.appid, rejected),
+        eq(games.source, 'discover'),
+        notExists(
+          deps.db
+            .select({ appid: crawlQueue.appid })
+            .from(crawlQueue)
+            .where(eq(crawlQueue.appid, games.appid)),
+        ),
+      ),
+    );
   }
   return viable;
 }
@@ -295,10 +377,11 @@ export async function refreshDiscover(
     .where(eq(userGameProgress.userId, userId));
   const owned = new Set(ownedRows.map((r) => r.appid));
 
-  const profileTags = await ensureTags(deps, profileAppids);
-  const candidates = await seedCandidates(deps, profileAppids, owned, deps.maxCandidates);
+  const budget: ScrapeBudget = { remaining: deps.tagBudget };
+  const profileTags = await ensureTags(deps, profileAppids, budget);
+  const candidates = await seedCandidates(deps, profileAppids, owned, deps.maxCandidates, budget);
   const viable = await resolveCandidates(deps, candidates, force);
-  const candidateTags = await ensureTags(deps, viable);
+  const candidateTags = await ensureTags(deps, viable, budget);
 
   return {
     profileGames: profileAppids.length,

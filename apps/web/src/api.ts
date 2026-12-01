@@ -247,12 +247,16 @@ export interface DiscoverResponse {
   refreshing?: boolean;
 }
 
-export async function fetchDiscover(refresh = true, force = false): Promise<DiscoverResponse> {
-  const params = new URLSearchParams();
-  if (!refresh) params.set('refresh', '0');
-  if (force) params.set('force', '1');
-  const qs = params.toString();
-  return json<DiscoverResponse>(await fetch(`/api/discover${qs ? `?${qs}` : ''}`));
+export async function fetchDiscover(refresh = true): Promise<DiscoverResponse> {
+  const qs = refresh ? '' : '?refresh=0';
+  return json<DiscoverResponse>(await fetch(`/api/discover${qs}`));
+}
+
+/** Start a forced background refresh. Results arrive on the next fetchDiscover. */
+export async function requestDiscoverRefresh(): Promise<{ refreshing: boolean }> {
+  return json<{ refreshing: boolean }>(
+    await fetch('/api/discover/refresh', { method: 'POST', credentials: 'include' }),
+  );
 }
 
 export async function logout(): Promise<void> {
