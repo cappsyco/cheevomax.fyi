@@ -1,15 +1,12 @@
-import { openDb } from '@cheevomax/shared';
+import { runCli, withDb } from './lib/cli';
 import { pruneNoAchievementGames } from './lib/prune';
 
 async function main(): Promise<void> {
-  const db = await openDb();
-  const result = await pruneNoAchievementGames(db);
-  console.log(`[prune] marked ${result.marked} game(s) as having no achievements`);
-  console.log(`[prune] removed ${result.removed} library row(s)`);
-  await db.$client.end();
+  await withDb(async (db) => {
+    const result = await pruneNoAchievementGames(db);
+    console.log(`[prune] marked ${result.marked} game(s) as having no achievements`);
+    console.log(`[prune] removed ${result.removed} library row(s)`);
+  });
 }
 
-main().catch((error) => {
-  console.error('[prune] fatal:', error);
-  process.exit(1);
-});
+runCli('prune', main);

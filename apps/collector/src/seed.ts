@@ -1,4 +1,5 @@
-import { closeDb, crawlQueue, games, openDb } from '@cheevomax/shared';
+import { crawlQueue, games } from '@cheevomax/shared';
+import { runCli, withDb } from './lib/cli';
 
 // SteamSpy's top* endpoints currently all return the same payload (its API has
 // degraded), so these two requests overlap heavily. Kept as separate sources so
@@ -25,9 +26,8 @@ async function fetchSteamSpy(request: string): Promise<SteamSpyGame[]> {
   return Object.values(payload);
 }
 
-async function seed(): Promise<void> {
-  const db = await openDb();
-  try {
+async function main(): Promise<void> {
+  await withDb(async (db) => {
     const now = Date.now();
 
     const collected = new Map<number, string>();
@@ -66,12 +66,7 @@ async function seed(): Promise<void> {
     });
 
     console.log(`[seed] ${collected.size} unique game(s), ${newGames} new, ${queued} queued`);
-  } finally {
-    await closeDb(db);
-  }
+  });
 }
 
-seed().catch((error) => {
-  console.error('[seed] fatal:', error);
-  process.exit(1);
-});
+runCli('seed', main);

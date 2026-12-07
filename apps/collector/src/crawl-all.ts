@@ -1,6 +1,7 @@
-import { closeDb, crawlQueue, type Db, openDb } from '@cheevomax/shared';
+import { crawlQueue, type Db } from '@cheevomax/shared';
 import { count, lte } from 'drizzle-orm';
 import { runTick } from './index';
+import { runCli, withDb } from './lib/cli';
 import { LockHeldError } from './lib/lock';
 
 const SLEEP_MS = 1000;
@@ -19,12 +20,11 @@ async function dueCount(db: Db): Promise<number> {
 }
 
 async function main(): Promise<void> {
-  const db = await openDb();
-  const started = Date.now();
-  let rounds = 0;
-  let zeroRounds = 0;
+  await withDb(async (db) => {
+    const started = Date.now();
+    let rounds = 0;
+    let zeroRounds = 0;
 
-  try {
     while (rounds < MAX_ROUNDS) {
       const due = await dueCount(db);
       if (due === 0) {
@@ -62,20 +62,14 @@ async function main(): Promise<void> {
           await new Promise((resolve) => setTimeout(resolve, 5000));
           continue;
         }
-        console.error('[crawl-all] fatal:', error);
-        process.exit(1);
+        throw error;
       }
     }
 
     console.log(
       `[crawl-all] reached max rounds (${MAX_ROUNDS}); remaining due: ${await dueCount(db)}`,
     );
-  } finally {
-    await closeDb(db);
-  }
+  });
 }
 
-main().catch((error) => {
-  console.error('[crawl-all] fatal:', error);
-  process.exit(1);
-});
+runCli('crawl-all', main);

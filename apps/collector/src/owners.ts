@@ -1,4 +1,4 @@
-import { openDb } from '@cheevomax/shared';
+import { runCli, withDb } from './lib/cli';
 import { refreshOwnerBands } from './lib/owners';
 
 async function main(): Promise<void> {
@@ -6,8 +6,7 @@ async function main(): Promise<void> {
   const limitArg = process.argv.find((a) => a.startsWith('--limit='));
   const limit = limitArg ? Number(limitArg.slice('--limit='.length)) : undefined;
 
-  const db = await openDb();
-  try {
+  await withDb(async (db) => {
     const result = await refreshOwnerBands(db, {
       force,
       limit: Number.isFinite(limit) ? limit : undefined,
@@ -15,12 +14,7 @@ async function main(): Promise<void> {
     console.log(
       `[owners] ${result.fetched} fetched, ${result.failed} failed, ${result.skipped} already fresh`,
     );
-  } finally {
-    await db.$client.end();
-  }
+  });
 }
 
-main().catch((error) => {
-  console.error('[owners] fatal:', error);
-  process.exit(1);
-});
+runCli('owners', main);
