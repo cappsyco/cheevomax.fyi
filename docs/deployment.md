@@ -140,11 +140,24 @@ Passenger-managed Node.js and SFTP deployment.
 
 5. Restart the app and check `/health`.
 
-Automatic deployment is intentionally not included in the repository. Upload
-the built web app and application source with your host's SFTP/rsync tooling,
-then restart the Node application. Touching `tmp/restart.txt` makes Passenger
-restart. If a change modifies the manifests or lockfile, run the `pnpm install`
-step above again after deploying.
+A manual GitHub Actions workflow (`.github/workflows/deploy.yml`) builds the web
+app and uploads the application files over SFTP, then touches `tmp/restart.txt`
+to make Passenger restart. It does not run on push; start it with **Run
+workflow** on `main`.
+
+Configure these repository secrets:
+
+- `SFTP_HOST`
+- `SFTP_PORT` (optional, default `22`)
+- `SFTP_USER`
+- `SFTP_KEY`
+- `SFTP_KNOWN_HOSTS`
+- `SFTP_APP_REMOTE_PATH`
+
+`SFTP_APP_REMOTE_PATH` is relative to the SFTP account's home and must already
+exist. You can also upload the same files with your own SFTP/rsync tooling. If a
+change modifies the manifests or lockfile, run the `pnpm install` step above
+again after deploying.
 
 A private `.env` in the application root also works for both the API and the
 collector; restrict its permissions and never commit it.
