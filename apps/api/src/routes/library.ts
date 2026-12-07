@@ -19,6 +19,7 @@ import {
 import {
   advanceLibrarySync,
   getCurrentLibrarySync,
+  refreshLibraryGame,
   startLibrarySync,
 } from '../sync';
 import { requireUser } from './me';
@@ -317,15 +318,38 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
     if (!user) return;
     if (rejectIfLimited(syncStartLimiter, String(user.id), reply)) return;
 
+    const query = request.query as { mode?: string };
     const result = await startLibrarySync(
       deps.db,
       deps.steam,
       user.id,
       user.steamId,
+      query.mode === 'full' ? 'full' : 'delta',
     );
 
     reply.send(result);
   });
+
+  app.post<{ Params: { appid: string } }>(
+    '/api/library/games/:appid/refresh',
+    async (request, reply) => {
+      const user = await requireUser(deps, request, reply);
+      if (!user) return;
+
+      const appid = Number(request.params.appid);
+      if (!Number.isInteger(appid) || appid <= 0) {
+        reply.code(400).send({ error: 'invalid appid' });
+        return;
+      }
+
+      const result = await refreshLibraryGame(deps.db, deps.steam, user.id, user.steamId, appid);
+      if (!result) {
+        reply.code(404).send({ error: 'game not in library' });
+        return;
+      }
+      reply.send({ appid, ...result });
+    },
+  );
 
   app.get('/api/library/sync/current', async (request, reply) => {
     const user = await requireUser(deps, request, reply);

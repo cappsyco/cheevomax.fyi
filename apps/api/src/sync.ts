@@ -15,9 +15,20 @@ import {
   type Db,
   type SteamAchievementSchema,
   type SteamClient,
+  type SteamPlayerAchievement,
 } from '@cheevomax/shared';
 
 const JOB_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** A game unchanged in playtime is still re-checked once its last check is this old. */
+const RECHECK_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * `delta` re-checks only games whose playtime changed, are new to the library,
+ * or were last checked more than RECHECK_AFTER_MS ago. `full` re-checks every
+ * owned game that may have achievements.
+ */
+export type SyncMode = 'delta' | 'full';
 
 export interface SyncProgress {
   jobId: string;
@@ -82,6 +93,16 @@ async function removeUserGame(db: Db, userId: number, appid: number): Promise<vo
   });
 }
 
+export function needsRecheck(
+  progress: { playtimeMinutes: number | null; lastSynced: number | null } | undefined,
+  playtimeMinutes: number,
+  now: number,
+): boolean {
+  if (!progress) return true;
+  if (progress.playtimeMinutes !== playtimeMinutes) return true;
+  return progress.lastSynced == null || progress.lastSynced < now - RECHECK_AFTER_MS;
+}
+
 /**
  * Create a resumable job for owned games that are not confirmed to lack
  * achievements. Only add a game to the user's library after Steam returns its
@@ -92,6 +113,7 @@ export async function startLibrarySync(
   steam: SteamClient,
   userId: number,
   steamId: string,
+  mode: SyncMode = 'delta',
 ): Promise<SyncProgress> {
   const owned = await steam.getOwnedGames(steamId);
   const now = Date.now();
@@ -107,6 +129,22 @@ export async function startLibrarySync(
         ).map((row) => row.appid),
   );
   const kept = owned.filter((game) => !noAchievements.has(game.appid));
+
+  const progressByAppid = new Map<number, { playtimeMinutes: number | null; lastSynced: number | null }>();
+  if (mode === 'delta') {
+    const progressRows = await db
+      .select({
+        appid: userGameProgress.appid,
+        playtimeMinutes: userGameProgress.playtimeMinutes,
+        lastSynced: userGameProgress.lastSynced,
+      })
+      .from(userGameProgress)
+      .where(eq(userGameProgress.userId, userId));
+    for (const row of progressRows) progressByAppid.set(row.appid, row);
+  }
+  const toCheck = mode === 'delta'
+    ? kept.filter((game) => needsRecheck(progressByAppid.get(game.appid), game.playtimeForever, now))
+    : kept;
 
   const stale = owned
     .map((game) => game.appid)
@@ -130,7 +168,7 @@ export async function startLibrarySync(
     });
   }
 
-  const targets = kept
+  const targets = toCheck
     .sort((a, b) => b.playtimeForever - a.playtimeForever)
     .map((game) => ({
       appid: game.appid,
@@ -165,6 +203,76 @@ export async function startLibrarySync(
     .limit(1);
   if (!rows[0]) throw new Error('Failed to create library sync job');
   return toProgress(rows[0]);
+}
+
+export type LibraryGameRefresh =
+  | { unavailable: true }
+  | { unavailable: false; unlockedCount: number; totalCount: number; lastSynced: number };
+
+/**
+ * Re-fetch unlock state for one game already in the user's library. Unlike a
+ * sync job it never removes data on failure, so a private profile or a Steam
+ * hiccup leaves the stored progress untouched. Returns null when the game is
+ * not in the library.
+ */
+export async function refreshLibraryGame(
+  db: Db,
+  steam: SteamClient,
+  userId: number,
+  steamId: string,
+  appid: number,
+): Promise<LibraryGameRefresh | null> {
+  const [progress] = await db
+    .select({ appid: userGameProgress.appid })
+    .from(userGameProgress)
+    .where(and(eq(userGameProgress.userId, userId), eq(userGameProgress.appid, appid)))
+    .limit(1);
+  if (!progress) return null;
+
+  let achievements;
+  try {
+    achievements = await steam.getPlayerAchievements(steamId, appid);
+  } catch (error) {
+    if (error instanceof SteamHttpError && error.status === 400) return { unavailable: true };
+    throw error;
+  }
+  if (achievements.length === 0) return { unavailable: true };
+
+  const unlocked = achievements.filter((achievement) => achievement.achieved).length;
+  const lastSynced = Date.now();
+  await db.transaction(async (tx) => {
+    await tx.update(userGameProgress)
+      .set({
+        unlockedCount: unlocked,
+        totalCount: achievements.length,
+        lastSynced,
+      })
+      .where(and(eq(userGameProgress.userId, userId), eq(userGameProgress.appid, appid)));
+
+    for (const achievement of achievements) {
+      await tx.insert(userAchievements)
+        .values({
+          userId,
+          appid,
+          achievementApiName: achievement.apiName,
+          unlocked: achievement.achieved ? 1 : 0,
+          unlockedAt: achievement.unlockTime,
+        })
+        .onDuplicateKeyUpdate({
+          set: {
+            unlocked: achievement.achieved ? 1 : 0,
+            unlockedAt: achievement.unlockTime,
+          },
+        });
+    }
+  });
+
+  return {
+    unavailable: false,
+    unlockedCount: unlocked,
+    totalCount: achievements.length,
+    lastSynced,
+  };
 }
 
 /**
@@ -244,6 +352,216 @@ async function mergeHiddenDescriptions(
   });
 }
 
+interface SyncTarget {
+  appid: number;
+  name: string | null;
+  playtimeMinutes: number;
+  iconUrl?: string | null;
+}
+
+interface ReadySyncData {
+  achievements: SteamPlayerAchievement[];
+  schema: SteamAchievementSchema[];
+  headerImage: string | null;
+}
+
+type SyncFetchOutcome =
+  | { kind: 'unavailable' }
+  | { kind: 'failed' }
+  | ({ kind: 'ready' } & ReadySyncData);
+
+/** Steam calls in flight per batch. The shared token buckets still pace them. */
+const SYNC_FETCH_CONCURRENCY = 4;
+
+/** Rows per multi-row INSERT, to stay well under MySQL's placeholder limit. */
+const WRITE_CHUNK_SIZE = 500;
+
+export async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await fn(items[index] as T);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+export function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/** Network-only phase for one game; writes nothing. */
+async function fetchSyncData(
+  db: Db,
+  steam: SteamClient,
+  store: StoreClient,
+  community: CommunityClient,
+  steamId: string,
+  appid: number,
+): Promise<SyncFetchOutcome> {
+  let achievements: SteamPlayerAchievement[];
+  try {
+    achievements = await steam.getPlayerAchievements(steamId, appid);
+  } catch (error) {
+    if (error instanceof SteamHttpError && error.status === 400) return { kind: 'unavailable' };
+    console.warn(`[sync] Failed to fetch player achievements for app ${appid}`, error);
+    return { kind: 'failed' };
+  }
+  if (achievements.length === 0) return { kind: 'unavailable' };
+
+  const [storedStats, storedGame] = await Promise.all([
+    db.select({ apiName: achievementStats.achievementApiName })
+      .from(achievementStats)
+      .where(eq(achievementStats.appid, appid)),
+    db.select({ headerImage: games.headerImage })
+      .from(games)
+      .where(eq(games.appid, appid))
+      .limit(1),
+  ]);
+
+  // Schema is global per game, so skip it when every achievement the player
+  // has is already described. A new Steam achievement still triggers a fetch.
+  const knownNames = new Set(storedStats.map((row) => row.apiName));
+  let schema: SteamAchievementSchema[] = [];
+  if (!achievements.every((a) => knownNames.has(a.apiName))) {
+    try {
+      schema = await steam.getSchemaForGame(appid);
+    } catch (error) {
+      // Keep successful completion data even when Steam's schema endpoint fails.
+      console.warn(`[sync] Failed to fetch achievement schema for app ${appid}`, error);
+    }
+    schema = await mergeHiddenDescriptions(db, community, appid, schema);
+  }
+
+  // A null header leaves any stored header in place (see persistGame).
+  let headerImage: string | null = null;
+  const knownHeader = storedGame[0]?.headerImage;
+  if (knownHeader == null || knownHeader.length === 0) {
+    try {
+      headerImage = (await store.getAppDetails(appid))?.headerImage ?? null;
+    } catch (error) {
+      console.warn(`[sync] Failed to fetch store image for app ${appid}`, error);
+    }
+  }
+
+  return { kind: 'ready', achievements, schema, headerImage };
+}
+
+/** Persists one game atomically; achievement rows go in as multi-row upserts. */
+async function persistGame(
+  db: Db,
+  userId: number,
+  target: SyncTarget,
+  data: ReadySyncData,
+): Promise<void> {
+  const { appid } = target;
+  const { achievements, schema, headerImage } = data;
+  const unlocked = achievements.filter((achievement) => achievement.achieved).length;
+  const now = Date.now();
+
+  await db.transaction(async (tx) => {
+    await tx.insert(games)
+      .values({
+        appid,
+        name: target.name,
+        headerImage,
+        iconUrl: target.iconUrl ?? null,
+        createdAt: now,
+        updatedAt: now,
+        totalAchievements: achievements.length,
+      })
+      .onDuplicateKeyUpdate({
+        set: {
+          name: sql`coalesce(${games.name}, ${target.name})`,
+          headerImage: headerImage
+            ? sql`values(${games.headerImage})`
+            : sql`${games.headerImage}`,
+          iconUrl: target.iconUrl
+            ? sql`values(${games.iconUrl})`
+            : sql`${games.iconUrl}`,
+          totalAchievements: sql`greatest(coalesce(${games.totalAchievements}, 0), ${achievements.length})`,
+          updatedAt: now,
+        },
+      });
+
+    await tx.insert(userGameProgress)
+      .values({
+        userId,
+        appid,
+        playtimeMinutes: target.playtimeMinutes,
+        unlockedCount: unlocked,
+        totalCount: achievements.length,
+        lastSynced: now,
+      })
+      .onDuplicateKeyUpdate({
+        set: {
+          playtimeMinutes: target.playtimeMinutes,
+          unlockedCount: unlocked,
+          totalCount: achievements.length,
+          lastSynced: now,
+        },
+      });
+
+    for (const rows of chunk(achievements, WRITE_CHUNK_SIZE)) {
+      await tx.insert(userAchievements)
+        .values(rows.map((achievement) => ({
+          userId,
+          appid,
+          achievementApiName: achievement.apiName,
+          unlocked: achievement.achieved ? 1 : 0,
+          unlockedAt: achievement.unlockTime,
+        })))
+        .onDuplicateKeyUpdate({
+          set: {
+            unlocked: sql`values(${userAchievements.unlocked})`,
+            unlockedAt: sql`values(${userAchievements.unlockedAt})`,
+          },
+        });
+    }
+
+    for (const rows of chunk(schema, WRITE_CHUNK_SIZE)) {
+      await tx.insert(achievementStats)
+        .values(rows.map((achievement) => {
+          const nlp = classifyAchievement(achievement.displayName, achievement.description);
+          return {
+            appid,
+            achievementApiName: achievement.apiName,
+            displayName: achievement.displayName,
+            description: achievement.description,
+            hidden: achievement.hidden ? 1 : 0,
+            icon: achievement.icon,
+            icongray: achievement.icongray,
+            nlpDifficultyPrior: nlp.prior,
+            nlpFlags: JSON.stringify(nlp.flags),
+            lastUpdated: now,
+          };
+        }))
+        .onDuplicateKeyUpdate({
+          set: {
+            displayName: sql`values(${achievementStats.displayName})`,
+            description: sql`coalesce(values(${achievementStats.description}), ${achievementStats.description})`,
+            hidden: sql`values(${achievementStats.hidden})`,
+            icon: sql`values(${achievementStats.icon})`,
+            icongray: sql`values(${achievementStats.icongray})`,
+            nlpDifficultyPrior: sql`values(${achievementStats.nlpDifficultyPrior})`,
+            nlpFlags: sql`values(${achievementStats.nlpFlags})`,
+            lastUpdated: sql`values(${achievementStats.lastUpdated})`,
+          },
+        });
+    }
+  });
+}
+
 async function advanceLibrarySyncJob(
   db: Db,
   steam: SteamClient,
@@ -267,172 +585,53 @@ async function advanceLibrarySyncJob(
   if (!job) return null;
   if (job.complete === 1) return toProgress(job);
 
-  const targets: Array<{
-    appid: number;
-    name: string | null;
-    playtimeMinutes: number;
-    iconUrl?: string | null;
-  }> = JSON.parse(job.targetAppids);
+  const targets: SyncTarget[] = JSON.parse(job.targetAppids);
   let processed = job.processed;
   let withAchievements = job.withAchievements;
   let unavailable = job.unavailable;
   let failed = job.failed;
   const batch = targets.slice(processed, processed + batchSize);
-  for (const target of batch) {
-    const { appid } = target;
-    let achievements;
-    try {
-      achievements = await steam.getPlayerAchievements(job.steamId, appid);
-    } catch (error) {
-      if (error instanceof SteamHttpError && error.status === 400) {
-        unavailable += 1;
-        await removeUserGame(db, userId, appid);
-      } else {
-        failed += 1;
-        console.warn(`[sync] Failed to fetch player achievements for app ${appid}`, error);
-      }
-      processed += 1;
-      continue;
-    }
+  const fetched = await mapWithConcurrency(batch, SYNC_FETCH_CONCURRENCY, (target) =>
+    fetchSyncData(db, steam, store, community, job.steamId, target.appid),
+  );
 
-    if (achievements.length === 0) {
+  const persisted: number[] = [];
+  for (const [index, target] of batch.entries()) {
+    const { appid } = target;
+    const outcome = fetched[index] as SyncFetchOutcome;
+    if (outcome.kind === 'unavailable') {
       unavailable += 1;
       await removeUserGame(db, userId, appid);
       processed += 1;
       continue;
     }
-
-    let schema: SteamAchievementSchema[] = [];
-    try {
-      schema = await steam.getSchemaForGame(appid);
-    } catch (error) {
-      // Keep successful completion data even when Steam's schema endpoint fails.
-      console.warn(`[sync] Failed to fetch achievement schema for app ${appid}`, error);
-    }
-    schema = await mergeHiddenDescriptions(db, community, appid, schema);
-
-    // Header art only needs fetching once per game; the collector backfills the rest.
-    const [known] = await db
-      .select({ headerImage: games.headerImage })
-      .from(games)
-      .where(eq(games.appid, appid))
-      .limit(1);
-    let headerImage: string | null = known?.headerImage ?? null;
-    if (known?.headerImage == null) {
-      try {
-        headerImage = (await store.getAppDetails(appid))?.headerImage ?? null;
-      } catch (error) {
-        console.warn(`[sync] Failed to fetch store image for app ${appid}`, error);
-      }
+    if (outcome.kind === 'failed') {
+      failed += 1;
+      processed += 1;
+      continue;
     }
 
-    const unlocked = achievements.filter((achievement) => achievement.achieved).length;
     try {
-      await db.transaction(async (tx) => {
-        await tx.insert(games)
-          .values({
-            appid,
-            name: target.name,
-            headerImage,
-            iconUrl: target.iconUrl ?? null,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-            totalAchievements: achievements.length,
-          })
-          .onDuplicateKeyUpdate({
-            set: {
-              name: sql`coalesce(${games.name}, ${target.name})`,
-              headerImage: headerImage
-                ? sql`values(${games.headerImage})`
-                : sql`${games.headerImage}`,
-              iconUrl: target.iconUrl
-                ? sql`values(${games.iconUrl})`
-                : sql`${games.iconUrl}`,
-              totalAchievements: sql`greatest(coalesce(${games.totalAchievements}, 0), ${achievements.length})`,
-              updatedAt: Date.now(),
-            },
-          });
-
-        await tx.insert(userGameProgress)
-          .values({
-            userId,
-            appid,
-            playtimeMinutes: target.playtimeMinutes,
-            unlockedCount: unlocked,
-            totalCount: achievements.length,
-            lastSynced: Date.now(),
-          })
-          .onDuplicateKeyUpdate({
-            set: {
-              playtimeMinutes: target.playtimeMinutes,
-              unlockedCount: unlocked,
-              totalCount: achievements.length,
-              lastSynced: Date.now(),
-            },
-          });
-
-        for (const achievement of achievements) {
-          await tx.insert(userAchievements)
-            .values({
-              userId,
-              appid,
-              achievementApiName: achievement.apiName,
-              unlocked: achievement.achieved ? 1 : 0,
-              unlockedAt: achievement.unlockTime,
-            })
-            .onDuplicateKeyUpdate({
-              set: {
-                unlocked: achievement.achieved ? 1 : 0,
-                unlockedAt: achievement.unlockTime,
-              },
-            });
-        }
-
-        for (const achievement of schema) {
-          const nlp = classifyAchievement(achievement.displayName, achievement.description);
-          await tx.insert(achievementStats)
-            .values({
-              appid,
-              achievementApiName: achievement.apiName,
-              displayName: achievement.displayName,
-              description: achievement.description,
-              hidden: achievement.hidden ? 1 : 0,
-              icon: achievement.icon,
-              icongray: achievement.icongray,
-              nlpDifficultyPrior: nlp.prior,
-              nlpFlags: JSON.stringify(nlp.flags),
-              lastUpdated: Date.now(),
-            })
-            .onDuplicateKeyUpdate({
-              set: {
-                displayName: achievement.displayName,
-                description: sql`coalesce(${achievement.description}, ${achievementStats.description})`,
-                hidden: achievement.hidden ? 1 : 0,
-                icon: achievement.icon,
-                icongray: achievement.icongray,
-                nlpDifficultyPrior: nlp.prior,
-                nlpFlags: JSON.stringify(nlp.flags),
-                lastUpdated: Date.now(),
-              },
-            });
-        }
-      });
-      // Queueing for the crawler is best-effort: the game's data is already
-      // persisted, so a queue hiccup must not count the sync as failed.
-      try {
-        await enqueueGames(db, [appid], { source: 'user', userCount: 1 });
-      } catch (error) {
-        console.warn(`[sync] Failed to enqueue app ${appid} for crawling`, error);
-      }
+      await persistGame(db, userId, target, outcome);
     } catch (error) {
       failed += 1;
       processed += 1;
       console.error(`[sync] Failed to persist sync data for app ${appid}`, error);
       continue;
     }
-
+    persisted.push(appid);
     withAchievements += 1;
     processed += 1;
+  }
+
+  // Queueing for the crawler is best-effort: the games' data is already
+  // persisted, so a queue hiccup must not count the sync as failed.
+  if (persisted.length > 0) {
+    try {
+      await enqueueGames(db, persisted, { source: 'user', userCount: 1 });
+    } catch (error) {
+      console.warn(`[sync] Failed to enqueue apps ${persisted.join(', ')} for crawling`, error);
+    }
   }
 
   const updatedAt = Date.now();

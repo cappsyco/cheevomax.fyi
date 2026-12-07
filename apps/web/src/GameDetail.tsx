@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   fetchGameAchievements,
+  refreshLibraryGame,
   type AchievementDetail,
   type GameAchievements,
   type Tier,
@@ -123,14 +124,34 @@ export function GameDetail({
   const [lockedOnly, setLockedOnly] = useState(false);
   const [quickOnly, setQuickOnly] = useState(false);
   const [query, setQuery] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNote, setRefreshNote] = useState<string | null>(null);
 
   useEffect(() => {
     setData(null);
     setError(null);
+    setRefreshNote(null);
     fetchGameAchievements(appid)
       .then(setData)
       .catch((e) => setError((e as Error).message));
   }, [appid]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    setError(null);
+    setRefreshNote(null);
+    try {
+      const result = await refreshLibraryGame(appid);
+      if (result.unavailable) {
+        setRefreshNote('Steam returned no achievement data for this game.');
+      }
+      setData(await fetchGameAchievements(appid));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     if (!data) return [];
@@ -192,6 +213,14 @@ export function GameDetail({
                   </span>
                 )}
               </p>
+              <button
+                onClick={handleRefresh}
+                disabled={refreshing}
+                className="mt-2 rounded-md border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+              >
+                {refreshing ? 'Refreshing…' : 'Refresh unlocks'}
+              </button>
+              {refreshNote && <p className="mt-1 text-xs text-slate-500">{refreshNote}</p>}
               <div className="mt-2 flex flex-wrap gap-2 text-xs">
                 {TIERS.map((t) => (
                   <span

@@ -44,7 +44,7 @@ async function main(): Promise<void> {
         user.id,
       );
       console.log(
-        `[discover] user=${user.id} profile=${progress.profileGames} candidates=${progress.candidateAppids} tagsFetched=${progress.tagsFetched} tagsCached=${progress.tagsCached} resolved=${progress.resolved}`,
+        `[discover] user=${user.id}${progress.skipped ? ' skipped=1' : ''} profile=${progress.profileGames} candidates=${progress.candidateAppids} tagsFetched=${progress.tagsFetched} tagsCached=${progress.tagsCached} resolved=${progress.resolved}`,
       );
     }
   } finally {

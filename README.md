@@ -62,7 +62,7 @@ Notes:
   in production set `PUBLIC_API_URL` to the real `https://` URL.
 - Login → "Sync library" imports owned games (playtime) and fetches
   per-achievement completion for every owned game not known to lack achievements.
-  It processes games in `LIBRARY_SYNC_BATCH_SIZE` batches (default `1`) and
+  It processes games in `LIBRARY_SYNC_BATCH_SIZE` batches (default `8`) and
   shows progress while running; an unfinished job and its progress survive page
   refreshes and can be resumed. Games the collector has confirmed have no
   achievements are excluded. Library sync also pulls Steam's game achievement
@@ -72,6 +72,11 @@ Notes:
   scores.
   Run `pnpm prune-games` to classify existing no-achievement games and drop their
   stored library rows.
+  By default a sync is a delta: it only re-checks games whose playtime changed,
+  are new to the library, or were last checked more than 7 days ago. Pass
+  `?mode=full` to `POST /api/library/sync` to re-check every owned game. A single
+  game can be refreshed with `POST /api/library/games/:appid/refresh` (the
+  "Refresh unlocks" button on the game page).
 ## Deployment
 
 `.forgejo/workflows/deploy.yml` builds the web app and uploads the web build and

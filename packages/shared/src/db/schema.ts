@@ -69,7 +69,7 @@ export const steamTags = mysqlTable('steam_tags', {
 
 /**
  * Cache of "more like this" candidate appids per profile game. Comma-separated,
- * in Steam's relevance order. Refetched after TAGS_MAX_AGE_MS like tags.
+ * in Steam's relevance order. Cached like tags.
  */
 export const steamMoreLike = mysqlTable('steam_more_like', {
   appid: int('appid').primaryKey(),
@@ -222,6 +222,15 @@ export const discoverProfileBlacklist = mysqlTable(
   },
   (t) => [uniqueIndex('uq_discover_profile_blacklist').on(t.userId, t.appid)],
 );
+
+/** Last completed Discover refresh per user, keyed by the profile it used. */
+export const discoverRefreshState = mysqlTable('discover_refresh_state', {
+  userId: int('user_id')
+    .primaryKey()
+    .references(() => users.id),
+  profileFingerprint: varchar('profile_fingerprint', { length: 64 }).notNull(),
+  refreshedAt: bigint('refreshed_at', { mode: 'number' }).notNull(),
+});
 
 export const librarySyncJobs = mysqlTable('library_sync_jobs', {
   jobId: varchar('job_id', { length: 36 }).primaryKey(),

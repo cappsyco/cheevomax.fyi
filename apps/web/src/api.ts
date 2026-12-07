@@ -212,6 +212,20 @@ export async function fetchAllAchievements(): Promise<AllAchievementsResponse> {
 export async function syncLibrary(): Promise<SyncResult> {
   return json<SyncResult>(await fetch('/api/library/sync', { method: 'POST' }));
 }
+
+export interface GameRefreshResult {
+  appid: number;
+  unavailable: boolean;
+  unlockedCount?: number;
+  totalCount?: number;
+  lastSynced?: number;
+}
+
+export async function refreshLibraryGame(appid: number): Promise<GameRefreshResult> {
+  return json<GameRefreshResult>(
+    await fetch(`/api/library/games/${appid}/refresh`, { method: 'POST' }),
+  );
+}
 export async function fetchCurrentLibrarySync(): Promise<SyncResult | null> {
   return json<SyncResult | null>(await fetch('/api/library/sync/current'));
 }

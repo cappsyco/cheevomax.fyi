@@ -23,7 +23,7 @@
     "dev:web": "pnpm --filter @cheevomax/web dev",
     "start:api": "pnpm --filter @cheevomax/api start",
     "db:generate": "pnpm --filter @cheevomax/shared db:generate",
-    "test": "pnpm --filter @cheevomax/collector test",
+    "test": "pnpm --filter @cheevomax/collector test && pnpm --filter @cheevomax/api test",
     "typecheck": "pnpm -r typecheck"
   },
   "devDependencies": {

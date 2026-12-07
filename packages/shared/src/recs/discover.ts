@@ -10,6 +10,7 @@
 //   4. Score: tag-taste similarity (recs/tagTaste) + achievement-text cosine
 //      (recs/taste) where the candidate has been crawled, blended.
 
+import { createHash } from 'node:crypto';
 import { and, count, eq, gt, inArray, isNull, ne, notExists, notInArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import {
@@ -17,6 +18,7 @@ import {
   crawlQueue,
   discoverBlacklist,
   discoverProfileBlacklist,
+  discoverRefreshState,
   games,
   steamMoreLike,
   steamTags,
@@ -50,6 +52,8 @@ export interface DiscoverProgress {
   tagsFetched: number;
   tagsCached: number;
   resolved: number;
+  /** True when the profile was unchanged and the cached refresh is still fresh. */
+  skipped: boolean;
 }
 
 /** Store-page scrapes left for one refresh; tags and "more like this" share it. */
@@ -351,9 +355,25 @@ async function resolveCandidates(
 }
 
 /**
+ * A refresh is only worth repeating when the profile (completed, un-hidden
+ * games) changes or the cached result is older than this.
+ */
+export const DISCOVER_REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Stable digest of the profile appids a refresh was computed from. */
+export function profileFingerprint(appids: number[]): string {
+  return createHash('sha256')
+    .update([...new Set(appids)].sort((a, b) => a - b).join(','))
+    .digest('hex');
+}
+
+/**
  * Warm the cache for a user: ensure tags for completed games, seed candidates
  * from "more like this", resolve their store rows, and cache their tags. Safe
  * to run repeatedly (idempotent upserts); the tag budget bounds fresh scrapes.
+ *
+ * Skips the work when the last completed refresh used the same profile and is
+ * within DISCOVER_REFRESH_TTL_MS, unless `force` is set.
  */
 export async function refreshDiscover(
   deps: DiscoverDeps,
@@ -371,6 +391,29 @@ export async function refreshDiscover(
     profileAppids = profileAppids.filter((id) => !blocked.has(id));
   }
 
+  const fingerprint = profileFingerprint(profileAppids);
+  if (!force) {
+    const [state] = await deps.db
+      .select()
+      .from(discoverRefreshState)
+      .where(eq(discoverRefreshState.userId, userId))
+      .limit(1);
+    if (
+      state &&
+      state.profileFingerprint === fingerprint &&
+      Date.now() - state.refreshedAt < DISCOVER_REFRESH_TTL_MS
+    ) {
+      return {
+        profileGames: profileAppids.length,
+        candidateAppids: 0,
+        tagsFetched: 0,
+        tagsCached: 0,
+        resolved: 0,
+        skipped: true,
+      };
+    }
+  }
+
   const ownedRows = await deps.db
     .select({ appid: userGameProgress.appid })
     .from(userGameProgress)
@@ -383,12 +426,24 @@ export async function refreshDiscover(
   const viable = await resolveCandidates(deps, candidates, force);
   const candidateTags = await ensureTags(deps, viable, budget);
 
+  const tagsComplete = profileTags.tags.size >= profileAppids.length && candidateTags.tags.size >= viable.length;
+  if (budget.remaining > 0 && tagsComplete) {
+    const now = Date.now();
+    await deps.db
+      .insert(discoverRefreshState)
+      .values({ userId, profileFingerprint: fingerprint, refreshedAt: now })
+      .onDuplicateKeyUpdate({
+        set: { profileFingerprint: fingerprint, refreshedAt: now },
+      });
+  }
+
   return {
     profileGames: profileAppids.length,
     candidateAppids: viable.length,
     tagsFetched: profileTags.fetched + candidateTags.fetched,
     tagsCached: profileTags.cached + candidateTags.cached,
     resolved: viable.length,
+    skipped: false,
   };
 }
 

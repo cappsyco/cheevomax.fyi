@@ -39,7 +39,7 @@ const EnvSchema = z.object({
    * Accepts 'loopback' (default), a comma-separated IP/CIDR list, or 'false'.
    */
   TRUST_PROXY: z.string().default('loopback'),
-  LIBRARY_SYNC_BATCH_SIZE: z.coerce.number().int().positive().default(1),
+  LIBRARY_SYNC_BATCH_SIZE: z.coerce.number().int().positive().default(8),
 });
 
 export type Config = z.infer<typeof EnvSchema>;

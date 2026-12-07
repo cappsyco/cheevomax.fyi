@@ -7,6 +7,7 @@ import {
   reviewMeetsMinimum,
 } from '../../../packages/shared/src/steam/store-tags';
 import { scoreTagTaste, tagOverlap } from '../../../packages/shared/src/recs/tagTaste';
+import { profileFingerprint } from '../../../packages/shared/src/recs/discover';
 
 test('parseStoreTags extracts app_tag anchors and drops boilerplate', () => {
   const html = `
@@ -87,4 +88,13 @@ test('reviewMeetsMinimum requires Mostly Positive or better', () => {
   // Unknown/missing summaries do not block (store page may not render one).
   assert.equal(reviewMeetsMinimum(null), true);
   assert.equal(reviewMeetsMinimum('no user reviews'), true);
+});
+
+test('profileFingerprint ignores order and duplicates', () => {
+  assert.equal(profileFingerprint([3, 1, 2]), profileFingerprint([1, 2, 2, 3]));
+});
+
+test('profileFingerprint changes when the profile changes', () => {
+  assert.notEqual(profileFingerprint([1, 2, 3]), profileFingerprint([1, 2]));
+  assert.notEqual(profileFingerprint([1, 2]), profileFingerprint([1, 4]));
 });

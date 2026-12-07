@@ -236,6 +236,18 @@ function MobileNavLink({
   );
 }
 
+const AUTO_SYNC_KEY = 'cheevomax:lastSyncDay:';
+
+/** Local calendar day of the last completed sync for this account in this browser. */
+function autoSyncDue(steamId: string): boolean {
+  const stored = localStorage.getItem(AUTO_SYNC_KEY + steamId);
+  return stored !== new Date().toDateString();
+}
+
+function markAutoSynced(steamId: string): void {
+  localStorage.setItem(AUTO_SYNC_KEY + steamId, new Date().toDateString());
+}
+
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [library, setLibrary] = useState<Library | null>(null);
@@ -290,11 +302,12 @@ export function App() {
    * resumed, or a new one is created. Safe to call from the mount effect and
    * the button: the running-ref ensures a single loop per tab.
    */
-  const runSync = useCallback(async (start?: SyncResult | null) => {
-    if (syncRunningRef.current) return;
+  const runSync = useCallback(async (start?: SyncResult | null): Promise<boolean> => {
+    if (syncRunningRef.current) return false;
     syncRunningRef.current = true;
     setSyncing(true);
     setError(null);
+    let completed = false;
     try {
       const resume = start ?? syncProgressRef.current;
       let progress = resume && !resume.complete ? resume : await syncLibrary();
@@ -309,6 +322,7 @@ export function App() {
         setSyncProgress(progress);
         syncProgressRef.current = progress;
       }
+      completed = progress.complete;
       await loadLibrary();
     } catch (e) {
       // Interrupted by a page unload/refresh — the request aborting is expected.
@@ -317,6 +331,7 @@ export function App() {
       syncRunningRef.current = false;
       setSyncing(false);
     }
+    return completed;
   }, [loadLibrary, showError]);
 
   useEffect(() => {
@@ -330,10 +345,15 @@ export function App() {
           ]);
           setSyncProgress(currentSync);
           syncProgressRef.current = currentSync;
+          const markDone = (done: boolean) => {
+            if (done) markAutoSynced(user.steamId);
+          };
           // A job left incomplete by a refresh or closed tab picks up
           // automatically; the server-side job row is the source of truth.
           if (currentSync && !currentSync.complete) {
-            void runSync(currentSync);
+            void runSync(currentSync).then(markDone);
+          } else if (autoSyncDue(user.steamId)) {
+            void runSync().then(markDone);
           }
         }
       })
