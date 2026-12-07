@@ -90,9 +90,10 @@ npx @devcontainers/cli up --workspace-folder .
 npx @devcontainers/cli exec --workspace-folder . -- bash -lc "pnpm typecheck"
 ```
 
-The container includes Node 22 and pnpm. It does not start a database; use
-`docker compose up -d db` from inside the workspace or point `MYSQL_*` at an
-existing server.
+The container includes Node 22 and pnpm. It does not start a database. Start
+MariaDB on the host with `docker compose up -d db`, then set
+`MYSQL_HOST=host.docker.internal` in `.env`; the container maps that name to the
+host. Alternatively, point `MYSQL_*` at an existing server.
 
 ### First collector run
 

@@ -4,7 +4,8 @@
     "dockerfile": "Dockerfile"
   },
   "remoteUser": "node",
-  "workspaceFolder": "/workspaces/cheevomax",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "runArgs": ["--add-host=host.docker.internal:host-gateway"],
   "containerEnv": {
     "NODE_ENV": "development"
   },
