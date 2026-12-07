@@ -174,8 +174,9 @@ pnpm build
 `tsx`. Tests are colocated with the code as `*.test.ts`. The web app has no test
 suite yet; its typecheck and production build run as part of `pnpm build`.
 
-There is no test database. Database-touching code is covered through pure
-helpers and in-memory Fastify `inject()` tests.
+There is no test database. Tests cover pure helpers, validation, rate limiting,
+OpenID verification, and Steam client error handling; database-backed routes
+are exercised manually through the app.
 
 ## Database and migrations
 
