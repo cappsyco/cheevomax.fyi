@@ -5,6 +5,35 @@ import { SearchInput } from './SearchInput';
 
 const TIERS = ['Bronze', 'Silver', 'Gold', 'Diamond'] as const;
 
+type SortKey = 'difficulty' | 'rarity';
+type SortDir = 'desc' | 'asc';
+
+/**
+ * Sort value per key. Rarity is negated so that "desc" (highest first) means
+ * rarest first, keeping one direction control for both keys. Null values sort
+ * last in either direction.
+ */
+function sortValue(a: AllAchievement, key: SortKey): number | null {
+  if (key === 'difficulty') return a.finalDifficulty;
+  return a.globalPct == null ? null : -a.globalPct;
+}
+
+function compareAchievements(a: AllAchievement, b: AllAchievement, key: SortKey, dir: SortDir): number {
+  const av = sortValue(a, key);
+  const bv = sortValue(b, key);
+  if (av == null && bv == null) return a.displayName?.localeCompare(b.displayName ?? '') ?? 0;
+  if (av == null) return 1;
+  if (bv == null) return -1;
+  const delta = dir === 'desc' ? bv - av : av - bv;
+  if (delta !== 0) return delta;
+  // Tie-break on the other metric, hardest first, then name for stability.
+  const other: SortKey = key === 'difficulty' ? 'rarity' : 'difficulty';
+  const ao = sortValue(a, other);
+  const bo = sortValue(b, other);
+  if (ao != null && bo != null && ao !== bo) return bo - ao;
+  return (a.displayName ?? a.apiName).localeCompare(b.displayName ?? b.apiName);
+}
+
 const TIER_CLASS: Record<(typeof TIERS)[number], string> = {
   Bronze: 'bg-amber-800/40 text-amber-300 border-amber-700/60',
   Silver: 'bg-zinc-500/20 text-zinc-200 border-zinc-400/50',
@@ -45,6 +74,8 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
   const [loading, setLoading] = useState(true);
   const [tier, setTier] = useState<'All' | (typeof TIERS)[number]>('All');
   const [query, setQuery] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey>('difficulty');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
 
   useEffect(() => {
     setLoading(true);
@@ -60,17 +91,28 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
       });
   }, []);
 
+  const sortLabel =
+    sortKey === 'difficulty'
+      ? sortDir === 'desc'
+        ? 'difficulty, hardest first'
+        : 'difficulty, easiest first'
+      : sortDir === 'desc'
+        ? 'rarity, rarest first'
+        : 'rarity, most common first';
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return data.filter((a) => {
-      if (tier !== 'All' && a.tier !== tier) return false;
-      if (q) {
-        const text = `${a.gameName ?? ''} ${a.displayName ?? ''} ${a.apiName} ${a.description ?? ''}`.toLowerCase();
-        if (!text.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [data, tier, query]);
+    return data
+      .filter((a) => {
+        if (tier !== 'All' && a.tier !== tier) return false;
+        if (q) {
+          const text = `${a.gameName ?? ''} ${a.displayName ?? ''} ${a.apiName} ${a.description ?? ''}`.toLowerCase();
+          if (!text.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => compareAchievements(a, b, sortKey, sortDir));
+  }, [data, tier, query, sortKey, sortDir]);
 
   return (
     <div>
@@ -112,6 +154,28 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
                 </button>
               ))}
             </div>
+            <div className="flex overflow-hidden rounded-md border border-zinc-700">
+              {(['difficulty', 'rarity'] as const).map((key) => (
+                <button
+                  key={key}
+                  onClick={() => setSortKey(key)}
+                  className={`px-3 py-1.5 text-sm capitalize ${
+                    sortKey === key ? 'bg-pink-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'
+                  }`}
+                >
+                  {key}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
+              aria-label={`Sort direction: ${sortLabel}. Click to reverse.`}
+              title={`Sort direction: ${sortLabel}. Click to reverse.`}
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-700 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800"
+            >
+              <span aria-hidden="true">{sortDir === 'desc' ? '↓' : '↑'}</span>
+              {sortDir === 'desc' ? 'Highest first' : 'Lowest first'}
+            </button>
             <SearchInput
               value={query}
               onChange={setQuery}
@@ -120,7 +184,7 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
           </div>
 
           <div className="mb-2 text-xs text-zinc-500">
-            {filtered.length} of {data.length} shown (ordered by difficulty desc)
+            {filtered.length} of {data.length} shown (ordered by {sortLabel})
           </div>
 
           {filtered.length === 0 ? (
