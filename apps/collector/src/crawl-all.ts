@@ -1,12 +1,7 @@
+import { closeDb, crawlQueue, type Db, openDb } from '@cheevomax/shared';
 import { count, lte } from 'drizzle-orm';
-import {
-  crawlQueue,
-  type Db,
-  closeDb,
-  openDb,
-} from '@cheevomax/shared';
-import { LockHeldError } from './lib/lock';
 import { runTick } from './index';
+import { LockHeldError } from './lib/lock';
 
 const SLEEP_MS = 1000;
 const MAX_ROUNDS = 200;
@@ -14,10 +9,12 @@ const MAX_ZERO_ROUNDS = 3;
 
 async function dueCount(db: Db): Promise<number> {
   return (
-    (await db
-      .select({ n: count() })
-      .from(crawlQueue)
-      .where(lte(crawlQueue.nextCrawlAt, Date.now())))[0]?.n ?? 0
+    (
+      await db
+        .select({ n: count() })
+        .from(crawlQueue)
+        .where(lte(crawlQueue.nextCrawlAt, Date.now()))
+    )[0]?.n ?? 0
   );
 }
 
@@ -31,7 +28,9 @@ async function main(): Promise<void> {
     while (rounds < MAX_ROUNDS) {
       const due = await dueCount(db);
       if (due === 0) {
-        console.log(`[crawl-all] no games due; stopping after ${rounds} round(s) in ${((Date.now() - started) / 1000).toFixed(0)}s`);
+        console.log(
+          `[crawl-all] no games due; stopping after ${rounds} round(s) in ${((Date.now() - started) / 1000).toFixed(0)}s`,
+        );
         return;
       }
 
@@ -49,7 +48,9 @@ async function main(): Promise<void> {
             );
             return;
           }
-          console.log(`[crawl-all] crawled 0; sleeping ${60}s before retry (zero round ${zeroRounds})`);
+          console.log(
+            `[crawl-all] crawled 0; sleeping ${60}s before retry (zero round ${zeroRounds})`,
+          );
           await new Promise((resolve) => setTimeout(resolve, 60 * 1000));
         } else {
           zeroRounds = 0;
@@ -66,7 +67,9 @@ async function main(): Promise<void> {
       }
     }
 
-    console.log(`[crawl-all] reached max rounds (${MAX_ROUNDS}); remaining due: ${await dueCount(db)}`);
+    console.log(
+      `[crawl-all] reached max rounds (${MAX_ROUNDS}); remaining due: ${await dueCount(db)}`,
+    );
   } finally {
     await closeDb(db);
   }

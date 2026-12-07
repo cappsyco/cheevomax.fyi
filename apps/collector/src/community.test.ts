@@ -1,5 +1,5 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { parseCommunityAchievements } from '../../../packages/shared/src/steam/community';
 
 function wrap(queryData: object): string {
@@ -108,7 +108,18 @@ test('community: handles a top-level queryData object (not a string)', () => {
   const root = {
     renderContext: {
       queryData: {
-        queries: [{ state: { data: { appid: 9, groups: [{ achievements: [{ api_name: 'X', name: 'X', description: 'd', hidden: false }] }] } } }],
+        queries: [
+          {
+            state: {
+              data: {
+                appid: 9,
+                groups: [
+                  { achievements: [{ api_name: 'X', name: 'X', description: 'd', hidden: false }] },
+                ],
+              },
+            },
+          },
+        ],
       },
     },
   };

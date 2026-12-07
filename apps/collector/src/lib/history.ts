@@ -1,9 +1,9 @@
-import { and, desc, eq, lt } from 'drizzle-orm';
 import {
   achievementPctHistory,
   type Db,
   type GlobalAchievementPercentage,
 } from '@cheevomax/shared';
+import { and, desc, eq, lt } from 'drizzle-orm';
 
 /** Persist one capture of every achievement's global percentage. */
 export async function saveSnapshot(
@@ -16,12 +16,14 @@ export async function saveSnapshot(
   const result = await db
     .insert(achievementPctHistory)
     .ignore()
-    .values(percentages.map(({ apiName, percent }) => ({
-      appid,
-      achievementApiName: apiName,
-      globalPct: percent,
-      capturedAt,
-    })));
+    .values(
+      percentages.map(({ apiName, percent }) => ({
+        appid,
+        achievementApiName: apiName,
+        globalPct: percent,
+        capturedAt,
+      })),
+    );
   return result[0].affectedRows;
 }
 
@@ -40,10 +42,7 @@ export async function computePctChange(
     .select({ capturedAt: achievementPctHistory.capturedAt })
     .from(achievementPctHistory)
     .where(
-      and(
-        eq(achievementPctHistory.appid, appid),
-        lt(achievementPctHistory.capturedAt, before),
-      ),
+      and(eq(achievementPctHistory.appid, appid), lt(achievementPctHistory.capturedAt, before)),
     )
     .orderBy(desc(achievementPctHistory.capturedAt))
     .limit(1);

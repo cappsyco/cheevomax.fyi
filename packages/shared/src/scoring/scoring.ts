@@ -149,10 +149,7 @@ export function medianLogPct(pcts: number[]): number {
  * norms, as if few owners ever played). Returns exactly 1 for games with
  * fewer than `REANCHOR_MIN_ACHIEVEMENTS` percentages — too noisy to judge.
  */
-export function estimateGameDeflation(
-  pcts: number[],
-  corpusTypicalLogMedian: number,
-): number {
+export function estimateGameDeflation(pcts: number[], corpusTypicalLogMedian: number): number {
   if (pcts.length < REANCHOR_MIN_ACHIEVEMENTS) return 1;
   const raw = 10 ** (medianLogPct(pcts) - corpusTypicalLogMedian);
   // Shrink toward 1.0 by sample size: few achievements = weak evidence.

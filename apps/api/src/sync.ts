@@ -1,22 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import { and, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import {
-  enqueueGames,
   achievementStats,
-  classifyAchievement,
-  games,
-  librarySyncJobs,
-  SteamHttpError,
   type CommunityAchievement,
   type CommunityClient,
+  classifyAchievement,
+  type Db,
+  enqueueGames,
+  games,
+  librarySyncJobs,
+  type SteamAchievementSchema,
+  type SteamClient,
+  SteamHttpError,
+  type SteamPlayerAchievement,
   type StoreClient,
   userAchievements,
   userGameProgress,
-  type Db,
-  type SteamAchievementSchema,
-  type SteamClient,
-  type SteamPlayerAchievement,
 } from '@cheevomax/shared';
+import { and, count, eq, gt, inArray, sql } from 'drizzle-orm';
 
 const JOB_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -56,11 +56,9 @@ function toProgress(job: typeof librarySyncJobs.$inferSelect): SyncProgress {
   };
 }
 
-export async function getCurrentLibrarySync(
-  db: Db,
-  userId: number,
-): Promise<SyncProgress | null> {
-  const [job] = await db.select()
+export async function getCurrentLibrarySync(db: Db, userId: number): Promise<SyncProgress | null> {
+  const [job] = await db
+    .select()
     .from(librarySyncJobs)
     .where(
       and(
@@ -76,20 +74,12 @@ export async function getCurrentLibrarySync(
 
 async function removeUserGame(db: Db, userId: number, appid: number): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.delete(userAchievements)
-      .where(
-        and(
-          eq(userAchievements.userId, userId),
-          eq(userAchievements.appid, appid),
-        ),
-      );
-    await tx.delete(userGameProgress)
-      .where(
-        and(
-          eq(userGameProgress.userId, userId),
-          eq(userGameProgress.appid, appid),
-        ),
-      );
+    await tx
+      .delete(userAchievements)
+      .where(and(eq(userAchievements.userId, userId), eq(userAchievements.appid, appid)));
+    await tx
+      .delete(userGameProgress)
+      .where(and(eq(userGameProgress.userId, userId), eq(userGameProgress.appid, appid)));
   });
 }
 
@@ -122,15 +112,19 @@ export async function startLibrarySync(
   const noAchievements = new Set(
     ownedAppids.length === 0
       ? []
-      : (await db
-          .select({ appid: games.appid })
-          .from(games)
-          .where(and(eq(games.totalAchievements, 0), inArray(games.appid, ownedAppids)))
+      : (
+          await db
+            .select({ appid: games.appid })
+            .from(games)
+            .where(and(eq(games.totalAchievements, 0), inArray(games.appid, ownedAppids)))
         ).map((row) => row.appid),
   );
   const kept = owned.filter((game) => !noAchievements.has(game.appid));
 
-  const progressByAppid = new Map<number, { playtimeMinutes: number | null; lastSynced: number | null }>();
+  const progressByAppid = new Map<
+    number,
+    { playtimeMinutes: number | null; lastSynced: number | null }
+  >();
   if (mode === 'delta') {
     const progressRows = await db
       .select({
@@ -142,29 +136,22 @@ export async function startLibrarySync(
       .where(eq(userGameProgress.userId, userId));
     for (const row of progressRows) progressByAppid.set(row.appid, row);
   }
-  const toCheck = mode === 'delta'
-    ? kept.filter((game) => needsRecheck(progressByAppid.get(game.appid), game.playtimeForever, now))
-    : kept;
+  const toCheck =
+    mode === 'delta'
+      ? kept.filter((game) =>
+          needsRecheck(progressByAppid.get(game.appid), game.playtimeForever, now),
+        )
+      : kept;
 
-  const stale = owned
-    .map((game) => game.appid)
-    .filter((appid) => noAchievements.has(appid));
+  const stale = owned.map((game) => game.appid).filter((appid) => noAchievements.has(appid));
   if (stale.length > 0) {
     await db.transaction(async (tx) => {
-      await tx.delete(userAchievements)
-        .where(
-          and(
-            eq(userAchievements.userId, userId),
-            inArray(userAchievements.appid, stale),
-          ),
-        );
-      await tx.delete(userGameProgress)
-        .where(
-          and(
-            eq(userGameProgress.userId, userId),
-            inArray(userGameProgress.appid, stale),
-          ),
-        );
+      await tx
+        .delete(userAchievements)
+        .where(and(eq(userAchievements.userId, userId), inArray(userAchievements.appid, stale)));
+      await tx
+        .delete(userGameProgress)
+        .where(and(eq(userGameProgress.userId, userId), inArray(userGameProgress.appid, stale)));
     });
   }
 
@@ -177,27 +164,26 @@ export async function startLibrarySync(
       iconUrl: game.iconUrl,
     }));
 
-  await db.delete(librarySyncJobs)
-    .where(
-      sql`(${librarySyncJobs.updatedAt} < ${now - JOB_TTL_MS})
+  await db.delete(librarySyncJobs).where(
+    sql`(${librarySyncJobs.updatedAt} < ${now - JOB_TTL_MS})
         OR (${librarySyncJobs.userId} = ${userId} AND ${librarySyncJobs.complete} = 0)`,
-    );
+  );
 
   const jobId = randomUUID();
-  await db.insert(librarySyncJobs)
-    .values({
-      jobId,
-      userId,
-      steamId,
-      targetAppids: JSON.stringify(targets),
-      owned: owned.length,
-      total: targets.length,
-      skipped: owned.length - targets.length,
-      complete: targets.length === 0 ? 1 : 0,
-      updatedAt: now,
-    });
+  await db.insert(librarySyncJobs).values({
+    jobId,
+    userId,
+    steamId,
+    targetAppids: JSON.stringify(targets),
+    owned: owned.length,
+    total: targets.length,
+    skipped: owned.length - targets.length,
+    complete: targets.length === 0 ? 1 : 0,
+    updatedAt: now,
+  });
 
-  const rows = await db.select()
+  const rows = await db
+    .select()
     .from(librarySyncJobs)
     .where(eq(librarySyncJobs.jobId, jobId))
     .limit(1);
@@ -229,7 +215,7 @@ export async function refreshLibraryGame(
     .limit(1);
   if (!progress) return null;
 
-  let achievements;
+  let achievements: Awaited<ReturnType<typeof steam.getPlayerAchievements>>;
   try {
     achievements = await steam.getPlayerAchievements(steamId, appid);
   } catch (error) {
@@ -241,7 +227,8 @@ export async function refreshLibraryGame(
   const unlocked = achievements.filter((achievement) => achievement.achieved).length;
   const lastSynced = Date.now();
   await db.transaction(async (tx) => {
-    await tx.update(userGameProgress)
+    await tx
+      .update(userGameProgress)
       .set({
         unlockedCount: unlocked,
         totalCount: achievements.length,
@@ -250,7 +237,8 @@ export async function refreshLibraryGame(
       .where(and(eq(userGameProgress.userId, userId), eq(userGameProgress.appid, appid)));
 
     for (const achievement of achievements) {
-      await tx.insert(userAchievements)
+      await tx
+        .insert(userAchievements)
         .values({
           userId,
           appid,
@@ -323,12 +311,7 @@ async function mergeHiddenDescriptions(
       missing: sql<number>`coalesce(sum(case when ${achievementStats.description} is null then 1 else 0 end), 0)`,
     })
     .from(achievementStats)
-    .where(
-      and(
-        eq(achievementStats.appid, appid),
-        eq(achievementStats.hidden, 1),
-      ),
-    );
+    .where(and(eq(achievementStats.appid, appid), eq(achievementStats.hidden, 1)));
   const schemaHidden = schema.filter((a) => a.hidden).length;
   if (Number(stored?.total ?? 0) >= schemaHidden && Number(stored?.missing ?? 0) === 0) {
     return schema;
@@ -420,10 +403,12 @@ async function fetchSyncData(
   if (achievements.length === 0) return { kind: 'unavailable' };
 
   const [storedStats, storedGame] = await Promise.all([
-    db.select({ apiName: achievementStats.achievementApiName })
+    db
+      .select({ apiName: achievementStats.achievementApiName })
       .from(achievementStats)
       .where(eq(achievementStats.appid, appid)),
-    db.select({ headerImage: games.headerImage })
+    db
+      .select({ headerImage: games.headerImage })
       .from(games)
       .where(eq(games.appid, appid))
       .limit(1),
@@ -470,7 +455,8 @@ async function persistGame(
   const now = Date.now();
 
   await db.transaction(async (tx) => {
-    await tx.insert(games)
+    await tx
+      .insert(games)
       .values({
         appid,
         name: target.name,
@@ -483,18 +469,15 @@ async function persistGame(
       .onDuplicateKeyUpdate({
         set: {
           name: sql`coalesce(${games.name}, ${target.name})`,
-          headerImage: headerImage
-            ? sql`values(${games.headerImage})`
-            : sql`${games.headerImage}`,
-          iconUrl: target.iconUrl
-            ? sql`values(${games.iconUrl})`
-            : sql`${games.iconUrl}`,
+          headerImage: headerImage ? sql`values(${games.headerImage})` : sql`${games.headerImage}`,
+          iconUrl: target.iconUrl ? sql`values(${games.iconUrl})` : sql`${games.iconUrl}`,
           totalAchievements: sql`greatest(coalesce(${games.totalAchievements}, 0), ${achievements.length})`,
           updatedAt: now,
         },
       });
 
-    await tx.insert(userGameProgress)
+    await tx
+      .insert(userGameProgress)
       .values({
         userId,
         appid,
@@ -513,14 +496,17 @@ async function persistGame(
       });
 
     for (const rows of chunk(achievements, WRITE_CHUNK_SIZE)) {
-      await tx.insert(userAchievements)
-        .values(rows.map((achievement) => ({
-          userId,
-          appid,
-          achievementApiName: achievement.apiName,
-          unlocked: achievement.achieved ? 1 : 0,
-          unlockedAt: achievement.unlockTime,
-        })))
+      await tx
+        .insert(userAchievements)
+        .values(
+          rows.map((achievement) => ({
+            userId,
+            appid,
+            achievementApiName: achievement.apiName,
+            unlocked: achievement.achieved ? 1 : 0,
+            unlockedAt: achievement.unlockTime,
+          })),
+        )
         .onDuplicateKeyUpdate({
           set: {
             unlocked: sql`values(${userAchievements.unlocked})`,
@@ -530,22 +516,25 @@ async function persistGame(
     }
 
     for (const rows of chunk(schema, WRITE_CHUNK_SIZE)) {
-      await tx.insert(achievementStats)
-        .values(rows.map((achievement) => {
-          const nlp = classifyAchievement(achievement.displayName, achievement.description);
-          return {
-            appid,
-            achievementApiName: achievement.apiName,
-            displayName: achievement.displayName,
-            description: achievement.description,
-            hidden: achievement.hidden ? 1 : 0,
-            icon: achievement.icon,
-            icongray: achievement.icongray,
-            nlpDifficultyPrior: nlp.prior,
-            nlpFlags: JSON.stringify(nlp.flags),
-            lastUpdated: now,
-          };
-        }))
+      await tx
+        .insert(achievementStats)
+        .values(
+          rows.map((achievement) => {
+            const nlp = classifyAchievement(achievement.displayName, achievement.description);
+            return {
+              appid,
+              achievementApiName: achievement.apiName,
+              displayName: achievement.displayName,
+              description: achievement.description,
+              hidden: achievement.hidden ? 1 : 0,
+              icon: achievement.icon,
+              icongray: achievement.icongray,
+              nlpDifficultyPrior: nlp.prior,
+              nlpFlags: JSON.stringify(nlp.flags),
+              lastUpdated: now,
+            };
+          }),
+        )
         .onDuplicateKeyUpdate({
           set: {
             displayName: sql`values(${achievementStats.displayName})`,
@@ -571,7 +560,8 @@ async function advanceLibrarySyncJob(
   jobId: string,
   batchSize: number,
 ): Promise<SyncProgress | null> {
-  const rows = await db.select()
+  const rows = await db
+    .select()
     .from(librarySyncJobs)
     .where(
       and(
@@ -637,7 +627,8 @@ async function advanceLibrarySyncJob(
   const updatedAt = Date.now();
   const complete = processed >= job.total;
   try {
-    const result = await db.update(librarySyncJobs)
+    const result = await db
+      .update(librarySyncJobs)
       .set({
         processed,
         withAchievements,
@@ -657,14 +648,10 @@ async function advanceLibrarySyncJob(
         ),
       );
     if (result[0].affectedRows === 0) {
-      const fresh = await db.select()
+      const fresh = await db
+        .select()
         .from(librarySyncJobs)
-        .where(
-          and(
-            eq(librarySyncJobs.jobId, jobId),
-            eq(librarySyncJobs.userId, userId),
-          ),
-        )
+        .where(and(eq(librarySyncJobs.jobId, jobId), eq(librarySyncJobs.userId, userId)))
         .limit(1);
       if (fresh[0]) return toProgress(fresh[0]);
     }

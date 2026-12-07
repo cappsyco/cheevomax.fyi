@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
 import { config } from '@cheevomax/shared';
-import { buildLoginUrl, verifyAssertion } from '../steam-openid';
-import { createSession, ensureUser, revokeSession } from '../repo';
+import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../deps';
+import { createSession, ensureUser, revokeSession } from '../repo';
+import { buildLoginUrl, verifyAssertion } from '../steam-openid';
 
 /**
  * Binds the OpenID round trip to the browser that started it. Without this, an

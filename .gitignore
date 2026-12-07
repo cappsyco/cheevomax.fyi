@@ -5,11 +5,8 @@ node_modules/
 # build output
 dist/
 
-# local data (SQLite db + WAL files)
+# local runtime data (collector lock, exports, scratch files)
 data/
-*.db
-*.db-shm
-*.db-wal
 *.lock
 
 # env
@@ -19,3 +16,7 @@ data/
 
 # logs
 *.log
+
+# editor / OS
+.DS_Store
+.idea/

@@ -1,4 +1,4 @@
-import { TokenBucket } from '../http/token-bucket';
+import type { TokenBucket } from '../http/token-bucket';
 
 export interface SteamClientOptions {
   steamApiKey?: string | undefined;
@@ -142,9 +142,7 @@ export class SteamClient {
    * Percentages are returned at the highest precision Steam exposes;
    * store them verbatim (float64 REAL) for S7 reconstruction.
    */
-  async getGlobalAchievementPercentages(
-    appid: number,
-  ): Promise<GlobalAchievementPercentage[]> {
+  async getGlobalAchievementPercentages(appid: number): Promise<GlobalAchievementPercentage[]> {
     const url = new URL(
       `${this.options.baseUrl}/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/`,
     );
@@ -154,9 +152,7 @@ export class SteamClient {
     const achievements = payload.achievementpercentages?.achievements ?? [];
 
     return achievements
-      .filter((a): a is { name: string; percent?: number | string } =>
-        typeof a.name === 'string',
-      )
+      .filter((a): a is { name: string; percent?: number | string } => typeof a.name === 'string')
       .map((a) => ({ apiName: a.name, percent: Number(a.percent) }))
       .filter((a) => Number.isFinite(a.percent));
   }
@@ -213,10 +209,7 @@ export class SteamClient {
    * GetPlayerAchievements (v1) — per-achievement unlock state for a user.
    * Requires an API key. Throws SteamHttpError(400) for games with no stats.
    */
-  async getPlayerAchievements(
-    steamId: string,
-    appid: number,
-  ): Promise<SteamPlayerAchievement[]> {
+  async getPlayerAchievements(steamId: string, appid: number): Promise<SteamPlayerAchievement[]> {
     const url = this.keyedUrl('/ISteamUserStats/GetPlayerAchievements/v1/');
     url.searchParams.set('steamid', steamId);
     url.searchParams.set('appid', String(appid));
@@ -274,10 +267,7 @@ export class SteamClient {
     await this.options.bucket.take();
 
     const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(),
-      this.options.timeoutMs,
-    );
+    const timeout = setTimeout(() => controller.abort(), this.options.timeoutMs);
 
     let response: Response;
     try {

@@ -24,7 +24,7 @@ export class LockHeldError extends Error {
  * fresh lock, and we put it back. Returns true when the stale lock is gone.
  */
 function stealStaleLock(lockPath: string, staleMs: number): boolean {
-  let inspected;
+  let inspected: ReturnType<typeof statSync>;
   try {
     inspected = statSync(lockPath);
   } catch {

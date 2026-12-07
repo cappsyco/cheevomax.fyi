@@ -1,11 +1,5 @@
+import { achievementStats, CommunityClient, config, openDb, TokenBucket } from '@cheevomax/shared';
 import { and, count, eq, isNull } from 'drizzle-orm';
-import {
-  CommunityClient,
-  TokenBucket,
-  achievementStats,
-  config,
-  openDb,
-} from '@cheevomax/shared';
 import { needsCommunityFill, refreshCommunityData } from './lib/community';
 
 // Community pages are large HTML documents; pace conservatively.
@@ -22,14 +16,13 @@ function parseLimit(argv: string[]): number | null {
 async function main(): Promise<void> {
   const db = await openDb();
   const limit = parseLimit(process.argv.slice(2));
-  const candidates = (await db
-    .select({ appid: achievementStats.appid })
-    .from(achievementStats)
-    .where(
-      and(eq(achievementStats.hidden, 1), isNull(achievementStats.description)),
-    )
-    .groupBy(achievementStats.appid))
-    .map((r) => r.appid);
+  const candidates = (
+    await db
+      .select({ appid: achievementStats.appid })
+      .from(achievementStats)
+      .where(and(eq(achievementStats.hidden, 1), isNull(achievementStats.description)))
+      .groupBy(achievementStats.appid)
+  ).map((r) => r.appid);
   const missing: number[] = [];
   for (const appid of candidates) {
     if (await needsCommunityFill(db, appid)) missing.push(appid);
@@ -69,12 +62,12 @@ async function main(): Promise<void> {
     }
   }
 
-  const remaining = (await db
-    .select({ n: count() })
-    .from(achievementStats)
-    .where(
-      and(eq(achievementStats.hidden, 1), isNull(achievementStats.description)),
-    ))[0]?.n;
+  const remaining = (
+    await db
+      .select({ n: count() })
+      .from(achievementStats)
+      .where(and(eq(achievementStats.hidden, 1), isNull(achievementStats.description)))
+  )[0]?.n;
 
   console.log(
     `[community] done: ${filled} game(s) filled (${updatedTotal} descriptions), ${failed} failed`,

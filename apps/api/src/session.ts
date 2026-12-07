@@ -19,10 +19,7 @@ function sign(payload: string, secret: string): string {
   return createHmac('sha256', secret).update(payload).digest('base64url');
 }
 
-export function createSessionManager(
-  secret: string,
-  secure: boolean,
-): SessionManager {
+export function createSessionManager(secret: string, secure: boolean): SessionManager {
   const cookieOptions = {
     httpOnly: true,
     sameSite: 'lax' as const,

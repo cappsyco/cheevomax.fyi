@@ -1,5 +1,3 @@
-import type { FastifyInstance } from 'fastify';
-import { and, desc, eq, gt, isNull, max, or, sql } from 'drizzle-orm';
 import {
   achievementStats,
   buildGameDoc,
@@ -7,6 +5,7 @@ import {
   config,
   DEFAULT_TIERS,
   DIFFICULTY_TIERS,
+  type DifficultyTier,
   games,
   TASTE_FLOOR,
   tasteScores,
@@ -14,8 +13,12 @@ import {
   userAchievements,
   userGameProgress,
   weightDocs,
-  type DifficultyTier,
 } from '@cheevomax/shared';
+import { and, desc, eq, gt, isNull, max, or, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import type { Deps } from '../deps';
+import { headerUrl } from '../format';
+import { createRateLimiter, rejectIfLimited } from '../rate-limit';
 import {
   advanceLibrarySync,
   getCurrentLibrarySync,
@@ -23,9 +26,6 @@ import {
   startLibrarySync,
 } from '../sync';
 import { requireUser } from './me';
-import type { Deps } from '../deps';
-import { headerUrl } from '../format';
-import { createRateLimiter, rejectIfLimited } from '../rate-limit';
 
 /** Starting a sync asks Steam for the full library, so it is throttled per user. */
 const syncStartLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 6 });
@@ -177,7 +177,10 @@ export function registerLibraryRoutes(app: FastifyInstance, deps: Deps): void {
       const byGame = new Map<number, { total: number; unlocked: number; texts: string[] }>();
       for (const r of achievementTexts) {
         let a = byGame.get(r.appid);
-        if (!a) byGame.set(r.appid, (a = { total: 0, unlocked: 0, texts: [] }));
+        if (!a) {
+          a = { total: 0, unlocked: 0, texts: [] };
+          byGame.set(r.appid, a);
+        }
         a.total += 1;
         if (r.unlocked) a.unlocked += 1;
         a.texts.push(r.displayName ?? '', r.description ?? '');

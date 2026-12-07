@@ -1,14 +1,14 @@
 import type {
+  CommunityClient,
   Db,
   SteamClient,
   StoreClient,
   StoreTagsClient,
-  CommunityClient,
 } from '@cheevomax/shared';
 import {
+  CommunityClient as CommunityClientClass,
   config,
   openDb,
-  CommunityClient as CommunityClientClass,
   SteamClient as SteamClientClass,
   StoreClient as StoreClientClass,
   StoreTagsClient as StoreTagsClientClass,

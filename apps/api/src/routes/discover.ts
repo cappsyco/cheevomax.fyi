@@ -1,9 +1,15 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import {
+  config,
+  discoverBlacklist,
+  discoverFor,
+  discoverProfileBlacklist,
+  refreshDiscover,
+} from '@cheevomax/shared';
 import { and, eq } from 'drizzle-orm';
-import { config, discoverBlacklist, discoverFor, discoverProfileBlacklist, refreshDiscover } from '@cheevomax/shared';
-import { requireUser } from './me';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Deps } from '../deps';
 import { createRateLimiter, rejectIfLimited } from '../rate-limit';
+import { requireUser } from './me';
 
 /**
  * Discover: unowned games ranked by similarity to the user's completed games.
@@ -24,7 +30,12 @@ const autoRefreshLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 1 
 const forceRefreshLimiter = createRateLimiter({ windowMs: 5 * 60 * 1000, max: 1 });
 
 /** Start a background refresh unless one is already running for this user. */
-function startRefresh(deps: Deps, request: FastifyRequest, userId: number, force: boolean): boolean {
+function startRefresh(
+  deps: Deps,
+  request: FastifyRequest,
+  userId: number,
+  force: boolean,
+): boolean {
   if (refreshing.has(userId)) return false;
   refreshing.add(userId);
   void refreshDiscover(
@@ -138,7 +149,12 @@ export function registerDiscoverRoutes(app: FastifyInstance, deps: Deps): void {
     }
     await deps.db
       .delete(discoverProfileBlacklist)
-      .where(and(eq(discoverProfileBlacklist.userId, user.id), eq(discoverProfileBlacklist.appid, appid)));
+      .where(
+        and(
+          eq(discoverProfileBlacklist.userId, user.id),
+          eq(discoverProfileBlacklist.appid, appid),
+        ),
+      );
     reply.send({ ok: true });
   });
 }

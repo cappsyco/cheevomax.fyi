@@ -1,5 +1,5 @@
+import { type Db, games, type StoreClient } from '@cheevomax/shared';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
-import { type Db, type StoreClient, games } from '@cheevomax/shared';
 
 export interface StoreFillResult {
   fetched: number;
@@ -42,7 +42,7 @@ export async function refreshStoreImage(
   appid: number,
   now: number,
 ): Promise<StoreFillResult> {
-  let details;
+  let details: Awaited<ReturnType<typeof store.getAppDetails>>;
   try {
     details = await store.getAppDetails(appid);
   } catch {
@@ -51,13 +51,12 @@ export async function refreshStoreImage(
 
   if (!details?.headerImage) {
     // Record that we checked so we don't retry forever.
-    await db.update(games)
-      .set({ headerImage: '', updatedAt: now })
-      .where(eq(games.appid, appid));
+    await db.update(games).set({ headerImage: '', updatedAt: now }).where(eq(games.appid, appid));
     return { fetched: 1, updated: 0, failed: 0 };
   }
 
-  await db.update(games)
+  await db
+    .update(games)
     .set({ headerImage: details.headerImage, updatedAt: now })
     .where(eq(games.appid, appid));
   return { fetched: 1, updated: 1, failed: 0 };

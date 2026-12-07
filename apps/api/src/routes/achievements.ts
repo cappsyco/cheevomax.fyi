@@ -1,5 +1,3 @@
-import type { FastifyInstance } from 'fastify';
-import { and, desc, eq } from 'drizzle-orm';
 import {
   achievementStats,
   games,
@@ -7,9 +5,11 @@ import {
   tierForScore,
   userAchievements,
 } from '@cheevomax/shared';
-import { requireUser } from './me';
+import { and, desc, eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../deps';
 import { headerUrl, parseFlags } from '../format';
+import { requireUser } from './me';
 
 export function registerAllAchievementsRoutes(app: FastifyInstance, deps: Deps): void {
   app.get('/api/achievements/all', async (request, reply) => {

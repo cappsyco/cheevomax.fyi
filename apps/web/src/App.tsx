@@ -1,24 +1,21 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { AccountPage } from './AccountPage';
+import { AchievementsPage } from './AchievementsPage';
 import {
-  fetchLibrary,
+  advanceLibrarySync,
   fetchCurrentLibrarySync,
+  fetchLibrary,
   fetchMe,
+  type Library,
   login,
   logout,
-  syncLibrary,
-  advanceLibrarySync,
-  type Library,
   type Me,
   type SyncResult,
+  syncLibrary,
 } from './api';
-import { GameDetail } from './GameDetail';
-import { AchievementsPage } from './AchievementsPage';
-import { Next100Page } from './Next100Page';
 import { DiscoverPage } from './DiscoverPage';
-import { ProfilePage } from './ProfilePage';
-import { AccountPage } from './AccountPage';
-import { MethodologyPage } from './MethodologyPage';
 import { Footer } from './Footer';
+import { GameDetail } from './GameDetail';
 import {
   CloseIcon,
   CompassIcon,
@@ -29,6 +26,9 @@ import {
   TargetIcon,
   TrophyIcon,
 } from './icons';
+import { MethodologyPage } from './MethodologyPage';
+import { Next100Page } from './Next100Page';
+import { ProfilePage } from './ProfilePage';
 
 const LOGIN_TIER_PILLS: Array<{ label: string; cls: string }> = [
   { label: 'Bronze', cls: 'border-amber-700/60 bg-amber-800/40 text-amber-300' },
@@ -87,10 +87,7 @@ function LoginScreen() {
 
       <div className="relative w-full max-w-md divide-y divide-zinc-800/80 rounded-xl border border-zinc-800 bg-zinc-900/60">
         {LOGIN_FEATURES.map((feature) => (
-          <div
-            key={feature}
-            className="flex items-center gap-3 px-5 py-3.5 text-sm text-zinc-300"
-          >
+          <div key={feature} className="flex items-center gap-3 px-5 py-3.5 text-sm text-zinc-300">
             <StarBullet />
             <span>{feature}</span>
           </div>
@@ -99,6 +96,7 @@ function LoginScreen() {
 
       <div className="relative flex flex-col items-center gap-3">
         <button
+          type="button"
           onClick={login}
           className="inline-flex items-center gap-2.5 rounded-md bg-pink-600 px-6 py-3 font-semibold shadow-lg shadow-pink-950/60 hover:bg-pink-500"
         >
@@ -192,11 +190,10 @@ function NavLink({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm ${
-        active
-          ? 'bg-pink-600/10 text-white'
-          : 'text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100'
+        active ? 'bg-pink-600/10 text-white' : 'text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100'
       }`}
     >
       {icon}
@@ -220,14 +217,13 @@ function MobileNavLink({
 }) {
   return (
     <button
+      type="button"
       onClick={() => {
         close();
         onClick();
       }}
       className={`flex items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm ${
-        active
-          ? 'bg-pink-600/10 text-white'
-          : 'text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100'
+        active ? 'bg-pink-600/10 text-white' : 'text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100'
       }`}
     >
       {icon}
@@ -272,8 +268,12 @@ export function App() {
   // Firefox can reject in-flight fetches before `pagehide` fires, so the flag is
   // also set on `beforeunload`, which always runs first.
   useEffect(() => {
-    const onUnload = () => { unloadingRef.current = true; };
-    const onPageShow = () => { unloadingRef.current = false; };
+    const onUnload = () => {
+      unloadingRef.current = true;
+    };
+    const onPageShow = () => {
+      unloadingRef.current = false;
+    };
     window.addEventListener('beforeunload', onUnload);
     window.addEventListener('pagehide', onUnload);
     window.addEventListener('pageshow', onPageShow);
@@ -302,47 +302,47 @@ export function App() {
    * resumed, or a new one is created. Safe to call from the mount effect and
    * the button: the running-ref ensures a single loop per tab.
    */
-  const runSync = useCallback(async (start?: SyncResult | null): Promise<boolean> => {
-    if (syncRunningRef.current) return false;
-    syncRunningRef.current = true;
-    setSyncing(true);
-    setError(null);
-    let completed = false;
-    try {
-      const resume = start ?? syncProgressRef.current;
-      let progress = resume && !resume.complete ? resume : await syncLibrary();
-      setSyncProgress(progress);
-      syncProgressRef.current = progress;
-      while (!progress.complete) {
-        const next = await advanceLibrarySync(progress.jobId);
-        // Job disappeared (superseded by a newer sync or expired): stop
-        // quietly rather than surfacing a phantom error.
-        if (!next) break;
-        progress = next;
+  const runSync = useCallback(
+    async (start?: SyncResult | null): Promise<boolean> => {
+      if (syncRunningRef.current) return false;
+      syncRunningRef.current = true;
+      setSyncing(true);
+      setError(null);
+      let completed = false;
+      try {
+        const resume = start ?? syncProgressRef.current;
+        let progress = resume && !resume.complete ? resume : await syncLibrary();
         setSyncProgress(progress);
         syncProgressRef.current = progress;
+        while (!progress.complete) {
+          const next = await advanceLibrarySync(progress.jobId);
+          // Job disappeared (superseded by a newer sync or expired): stop
+          // quietly rather than surfacing a phantom error.
+          if (!next) break;
+          progress = next;
+          setSyncProgress(progress);
+          syncProgressRef.current = progress;
+        }
+        completed = progress.complete;
+        await loadLibrary();
+      } catch (e) {
+        // Interrupted by a page unload/refresh — the request aborting is expected.
+        if (!unloadingRef.current) showError(e);
+      } finally {
+        syncRunningRef.current = false;
+        setSyncing(false);
       }
-      completed = progress.complete;
-      await loadLibrary();
-    } catch (e) {
-      // Interrupted by a page unload/refresh — the request aborting is expected.
-      if (!unloadingRef.current) showError(e);
-    } finally {
-      syncRunningRef.current = false;
-      setSyncing(false);
-    }
-    return completed;
-  }, [loadLibrary, showError]);
+      return completed;
+    },
+    [loadLibrary, showError],
+  );
 
   useEffect(() => {
     fetchMe()
       .then(async (user) => {
         setMe(user);
         if (user) {
-          const [currentSync] = await Promise.all([
-            fetchCurrentLibrarySync(),
-            loadLibrary(),
-          ]);
+          const [currentSync] = await Promise.all([fetchCurrentLibrarySync(), loadLibrary()]);
           setSyncProgress(currentSync);
           syncProgressRef.current = currentSync;
           const markDone = (done: boolean) => {
@@ -372,21 +372,30 @@ export function App() {
 
   // Each view is a new page conceptually, but the SPA keeps the scroll offset.
   // Without this, following a link (e.g. the footer) from the bottom of a long
-  // page lands at the bottom of the destination.
+  // page lands at the bottom of the destination. The deps are intentional
+  // triggers even though neither value is read inside the effect.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: view and appid changes should reset scroll
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [view, selectedAppId]);
 
-  const openGame = useCallback((appid: number) => {
-    const nextFrom = view === null ? 'library' : `view:${view}`;
-    const params = new URLSearchParams(window.location.search);
-    params.set(GAME_PARAM, String(appid));
-    params.delete(VIEW_PARAM);
-    window.history.pushState({ cheevomaxGame: appid, from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
-    setView(null);
-    setFrom(nextFrom);
-    setSelectedAppId(appid);
-  }, [view]);
+  const openGame = useCallback(
+    (appid: number) => {
+      const nextFrom = view === null ? 'library' : `view:${view}`;
+      const params = new URLSearchParams(window.location.search);
+      params.set(GAME_PARAM, String(appid));
+      params.delete(VIEW_PARAM);
+      window.history.pushState(
+        { cheevomaxGame: appid, from: nextFrom },
+        '',
+        `${libraryUrl()}?${params.toString()}`,
+      );
+      setView(null);
+      setFrom(nextFrom);
+      setSelectedAppId(appid);
+    },
+    [view],
+  );
 
   const closeGame = useCallback(() => {
     const params = new URLSearchParams(window.location.search);
@@ -402,15 +411,15 @@ export function App() {
   }, []);
 
   const openAllAchievements = useCallback(() => {
-    const nextFrom = selectedAppId !== null
-      ? 'game'
-      : view === null
-        ? 'library'
-        : `view:${view}`;
+    const nextFrom = selectedAppId !== null ? 'game' : view === null ? 'library' : `view:${view}`;
     const params = new URLSearchParams(window.location.search);
     params.set(VIEW_PARAM, 'all-achievements');
     params.delete(GAME_PARAM);
-    window.history.pushState({ view: 'all-achievements', from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
+    window.history.pushState(
+      { view: 'all-achievements', from: nextFrom },
+      '',
+      `${libraryUrl()}?${params.toString()}`,
+    );
     setSelectedAppId(null);
     setFrom(nextFrom);
     setView('all-achievements');
@@ -423,21 +432,25 @@ export function App() {
       window.history.back();
       return;
     }
-    window.history.replaceState(null, '', params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl());
+    window.history.replaceState(
+      null,
+      '',
+      params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl(),
+    );
     setFrom(null);
     setView(null);
   }, []);
 
   const openNext100 = useCallback(() => {
-    const nextFrom = selectedAppId !== null
-      ? 'game'
-      : view === null
-        ? 'library'
-        : `view:${view}`;
+    const nextFrom = selectedAppId !== null ? 'game' : view === null ? 'library' : `view:${view}`;
     const params = new URLSearchParams(window.location.search);
     params.set(VIEW_PARAM, 'next-100');
     params.delete(GAME_PARAM);
-    window.history.pushState({ view: 'next-100', from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
+    window.history.pushState(
+      { view: 'next-100', from: nextFrom },
+      '',
+      `${libraryUrl()}?${params.toString()}`,
+    );
     setSelectedAppId(null);
     setFrom(nextFrom);
     setView('next-100');
@@ -450,21 +463,25 @@ export function App() {
       window.history.back();
       return;
     }
-    window.history.replaceState(null, '', params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl());
+    window.history.replaceState(
+      null,
+      '',
+      params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl(),
+    );
     setFrom(null);
     setView(null);
   }, []);
 
   const openDiscover = useCallback(() => {
-    const nextFrom = selectedAppId !== null
-      ? 'game'
-      : view === null
-        ? 'library'
-        : `view:${view}`;
+    const nextFrom = selectedAppId !== null ? 'game' : view === null ? 'library' : `view:${view}`;
     const params = new URLSearchParams(window.location.search);
     params.set(VIEW_PARAM, 'discover');
     params.delete(GAME_PARAM);
-    window.history.pushState({ view: 'discover', from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
+    window.history.pushState(
+      { view: 'discover', from: nextFrom },
+      '',
+      `${libraryUrl()}?${params.toString()}`,
+    );
     setSelectedAppId(null);
     setFrom(nextFrom);
     setView('discover');
@@ -477,21 +494,25 @@ export function App() {
       window.history.back();
       return;
     }
-    window.history.replaceState(null, '', params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl());
+    window.history.replaceState(
+      null,
+      '',
+      params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl(),
+    );
     setFrom(null);
     setView(null);
   }, []);
 
   const openMethodology = useCallback(() => {
-    const nextFrom = selectedAppId !== null
-      ? 'game'
-      : view === null
-        ? 'library'
-        : `view:${view}`;
+    const nextFrom = selectedAppId !== null ? 'game' : view === null ? 'library' : `view:${view}`;
     const params = new URLSearchParams(window.location.search);
     params.set(VIEW_PARAM, 'methodology');
     params.delete(GAME_PARAM);
-    window.history.pushState({ view: 'methodology', from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
+    window.history.pushState(
+      { view: 'methodology', from: nextFrom },
+      '',
+      `${libraryUrl()}?${params.toString()}`,
+    );
     setSelectedAppId(null);
     setFrom(nextFrom);
     setView('methodology');
@@ -504,7 +525,11 @@ export function App() {
       window.history.back();
       return;
     }
-    window.history.replaceState(null, '', params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl());
+    window.history.replaceState(
+      null,
+      '',
+      params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl(),
+    );
     setFrom(null);
     setView(null);
   }, []);
@@ -522,15 +547,15 @@ export function App() {
   }, [selectedAppId, view]);
 
   const openProfile = useCallback(() => {
-    const nextFrom = selectedAppId !== null
-      ? 'game'
-      : view === null
-        ? 'library'
-        : `view:${view}`;
+    const nextFrom = selectedAppId !== null ? 'game' : view === null ? 'library' : `view:${view}`;
     const params = new URLSearchParams(window.location.search);
     params.set(VIEW_PARAM, 'profile');
     params.delete(GAME_PARAM);
-    window.history.pushState({ view: 'profile', from: nextFrom }, '', `${libraryUrl()}?${params.toString()}`);
+    window.history.pushState(
+      { view: 'profile', from: nextFrom },
+      '',
+      `${libraryUrl()}?${params.toString()}`,
+    );
     setSelectedAppId(null);
     setFrom(nextFrom);
     setView('profile');
@@ -543,7 +568,11 @@ export function App() {
       window.history.back();
       return;
     }
-    window.history.replaceState(null, '', params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl());
+    window.history.replaceState(
+      null,
+      '',
+      params.toString() ? `${libraryUrl()}?${params.toString()}` : libraryUrl(),
+    );
     setFrom(null);
     setView(null);
   }, []);
@@ -570,6 +599,7 @@ export function App() {
               {error}
             </div>
             <button
+              type="button"
               onClick={() => window.location.reload()}
               className="rounded-md border border-zinc-700 px-4 py-2 text-sm hover:bg-zinc-800"
             >
@@ -589,6 +619,7 @@ export function App() {
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <header className="relative flex items-center gap-2 border-b border-zinc-800 bg-zinc-950/80 px-4 py-3 backdrop-blur sm:gap-4 sm:px-6 sm:py-4">
         <button
+          type="button"
           onClick={() => {
             setMenuOpen(false);
             openProfile();
@@ -631,6 +662,7 @@ export function App() {
             active={view === 'all-achievements'}
           />
           <button
+            type="button"
             onClick={handleSync}
             disabled={syncing}
             className="ml-2 flex items-center gap-2 rounded-md bg-pink-600 px-3 py-2 text-sm font-medium hover:bg-pink-500 disabled:opacity-50"
@@ -646,6 +678,7 @@ export function App() {
         </nav>
 
         <button
+          type="button"
           onClick={() => setMenuOpen((open) => !open)}
           className="rounded-md border border-zinc-700 p-2 hover:bg-zinc-800 sm:hidden"
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -686,6 +719,7 @@ export function App() {
                 active={view === 'all-achievements'}
               />
               <button
+                type="button"
                 onClick={() => {
                   setMenuOpen(false);
                   handleSync();
@@ -748,9 +782,11 @@ export function App() {
               <div
                 className="h-full bg-pink-400 transition-[width]"
                 style={{
-                  width: `${syncProgress.total === 0
-                    ? 100
-                    : (syncProgress.processed / syncProgress.total) * 100}%`,
+                  width: `${
+                    syncProgress.total === 0
+                      ? 100
+                      : (syncProgress.processed / syncProgress.total) * 100
+                  }%`,
                 }}
               />
             </div>
@@ -764,9 +800,7 @@ export function App() {
                 )}
                 {syncProgress.failed > 0 && syncProgress.unavailable > 0 && ' '}
                 {syncProgress.unavailable > 0 && (
-                  <>
-                    {syncProgress.unavailable} had no achievements to import.
-                  </>
+                  <>{syncProgress.unavailable} had no achievements to import.</>
                 )}
               </p>
             )}
@@ -776,11 +810,7 @@ export function App() {
         {view === 'all-achievements' ? (
           <AchievementsPage onBack={closeAllAchievements} backLabel={backLabel} />
         ) : view === 'next-100' ? (
-          <Next100Page
-            onBack={closeNext100}
-            onOpenGame={openGame}
-            backLabel={backLabel}
-          />
+          <Next100Page onBack={closeNext100} onOpenGame={openGame} backLabel={backLabel} />
         ) : view === 'discover' ? (
           <DiscoverPage onBack={closeDiscover} backLabel={backLabel} />
         ) : view === 'methodology' ? (

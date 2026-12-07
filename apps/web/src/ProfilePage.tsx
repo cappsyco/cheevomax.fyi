@@ -84,9 +84,7 @@ function CompletionTierCard({
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <div className="text-xs uppercase tracking-wide text-zinc-500">
-          Unlocked by difficulty
-        </div>
+        <div className="text-xs uppercase tracking-wide text-zinc-500">Unlocked by difficulty</div>
         <div className="flex items-baseline gap-3 text-xs text-zinc-500">
           {onOpenMethodology && (
             <button
@@ -109,7 +107,12 @@ function CompletionTierCard({
           const pct = total > 0 ? (value / total) * 100 : 0;
           if (pct === 0) return null;
           return (
-            <div key={t} className={TIER_BAR[t]} style={{ width: `${pct}%` }} title={`${t}: ${value}`} />
+            <div
+              key={t}
+              className={TIER_BAR[t]}
+              style={{ width: `${pct}%` }}
+              title={`${t}: ${value}`}
+            />
           );
         })}
       </div>
@@ -163,7 +166,9 @@ function MarqueeCard({
           </div>
           <div className="mt-1 flex items-center gap-2 text-xs">
             {unlock.tier && (
-              <span className={`rounded border px-1.5 py-0.5 font-medium ${TIER_CLASS[unlock.tier]}`}>
+              <span
+                className={`rounded border px-1.5 py-0.5 font-medium ${TIER_CLASS[unlock.tier]}`}
+              >
                 {unlock.tier}
               </span>
             )}
@@ -218,17 +223,14 @@ export function ProfilePage({
   const filteredGames = useMemo(() => {
     const q = query.trim().toLowerCase();
     return games.filter(
-      (g) =>
-        matchesGameFilter(g, filter) && (q === '' || g.name.toLowerCase().includes(q)),
+      (g) => matchesGameFilter(g, filter) && (q === '' || g.name.toLowerCase().includes(q)),
     );
   }, [games, filter, query]);
 
   return (
     <div>
       <h1 className="mb-1 text-2xl font-semibold">Dashboard</h1>
-      <p className="mb-5 text-sm text-zinc-400">
-        Your achievement overview and game library.
-      </p>
+      <p className="mb-5 text-sm text-zinc-400">Your achievement overview and game library.</p>
 
       {summaryError && (
         <div className="mb-4 rounded-md border border-red-800 bg-red-950/50 px-4 py-2 text-sm text-red-300">
@@ -292,8 +294,8 @@ export function ProfilePage({
 
       {!library || library.count === 0 ? (
         <div className="rounded-lg border border-zinc-800 p-10 text-center text-zinc-400">
-          No library data yet. Click <span className="text-zinc-200">Sync library</span> to
-          import your Steam games.
+          No library data yet. Click <span className="text-zinc-200">Sync library</span> to import
+          your Steam games.
         </div>
       ) : (
         <>
@@ -301,12 +303,11 @@ export function ProfilePage({
             <div className="flex flex-wrap gap-1 rounded-md border border-zinc-800 p-1">
               {FILTERS.map((f) => (
                 <button
+                  type="button"
                   key={f.key}
                   onClick={() => setFilter(f.key)}
                   className={`rounded px-3 py-1.5 text-sm transition ${
-                    filter === f.key
-                      ? 'bg-pink-600 text-white'
-                      : 'text-zinc-300 hover:bg-zinc-800'
+                    filter === f.key ? 'bg-pink-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'
                   }`}
                 >
                   {f.label}
@@ -325,9 +326,7 @@ export function ProfilePage({
 
           {filteredGames.length === 0 ? (
             <div className="rounded-lg border border-zinc-800 p-8 text-center text-zinc-400">
-              {query.trim() === ''
-                ? 'No games in this category.'
-                : `No games match “${query}”.`}
+              {query.trim() === '' ? 'No games in this category.' : `No games match “${query}”.`}
             </div>
           ) : (
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -372,7 +371,6 @@ export function ProfilePage({
           )}
         </>
       )}
-
     </div>
   );
 }

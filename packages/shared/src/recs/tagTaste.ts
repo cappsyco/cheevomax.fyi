@@ -5,7 +5,7 @@
 // available for any appid without crawling achievements, so this is the primary
 // Discover signal; achievement-text similarity is blended in where present.
 
-import { buildIdf, buildGameDoc, tasteScores, weightDocs, type WeightedDoc } from './taste';
+import { buildGameDoc, buildIdf, tasteScores, type WeightedDoc, weightDocs } from './taste';
 
 export interface TagMatch {
   appid: number;
@@ -65,9 +65,7 @@ export function scoreTagTaste(input: TagTasteInput): TagMatch[] {
     for (const tag of tags) profileVocab.add(tag.toLowerCase());
   }
 
-  const byId = new Map<number, WeightedDoc>(
-    candidateWeighted.map((doc) => [doc.appid, doc]),
-  );
+  const byId = new Map<number, WeightedDoc>(candidateWeighted.map((doc) => [doc.appid, doc]));
   const { scores } = tasteScores(profileWeighted, candidateWeighted);
 
   const out: TagMatch[] = [];
@@ -80,7 +78,11 @@ export function scoreTagTaste(input: TagTasteInput): TagMatch[] {
     // overlap keeps breadth from being ignored on very short tag lists.
     const score = 0.7 * raw + 0.3 * overlap * overlap;
     if (score <= 0) continue;
-    out.push({ appid, score, becauseAppid: bestProfileMatch(cand, profileEntries, profileWeighted) });
+    out.push({
+      appid,
+      score,
+      becauseAppid: bestProfileMatch(cand, profileEntries, profileWeighted),
+    });
   }
   return out.sort((a, b) => b.score - a.score);
 }

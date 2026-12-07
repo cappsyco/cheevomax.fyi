@@ -34,11 +34,7 @@ export function createRateLimiter(options: { windowMs: number; max: number }): R
 }
 
 /** Send a 429 and return true when the limiter rejects the request. */
-export function rejectIfLimited(
-  limiter: RateLimiter,
-  key: string,
-  reply: FastifyReply,
-): boolean {
+export function rejectIfLimited(limiter: RateLimiter, key: string, reply: FastifyReply): boolean {
   const retryAfter = limiter.consume(key);
   if (retryAfter === null) return false;
   reply

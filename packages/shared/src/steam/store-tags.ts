@@ -10,8 +10,7 @@ import { SteamHttpError } from './client';
  * JSON API, and are scraped far more conservatively than the API.
  */
 
-const DEFAULT_USER_AGENT =
-  'Mozilla/5.0 (compatible; CheevomaxBot/0.1; +https://cheevomax.fyi)';
+const DEFAULT_USER_AGENT = 'Mozilla/5.0 (compatible; CheevomaxBot/0.1; +https://cheevomax.fyi)';
 
 /** Tags boilerplate that Steam appends to the tag list and must be dropped. */
 const TAG_NOISE = new Set(['+', '(?)']);
@@ -35,8 +34,9 @@ const REVIEW_ORDER = [
 const REVIEW_MIN_INDEX = REVIEW_ORDER.indexOf('mostly positive');
 
 export function parseReviewSummary(html: string): string | null {
-  const match = html.match(/class="[^"]*game_review_summary[^"]*"[^>]*>\s*([^<]+)/i)
-    || html.match(/game_review_summary[^>]*>\s*([^<]+)/i);
+  const match =
+    html.match(/class="[^"]*game_review_summary[^"]*"[^>]*>\s*([^<]+)/i) ||
+    html.match(/game_review_summary[^>]*>\s*([^<]+)/i);
   if (!match?.[1]) return null;
   const text = match[1].trim().toLowerCase();
   return text.length > 0 ? text : null;
@@ -59,14 +59,17 @@ export function parseStoreTags(html: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   const re = /app_tag[^>]*>\s*([^<]+?)\s*</g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(html)) !== null) {
+  let match = re.exec(html);
+  while (match !== null) {
     const tag = (match[1] ?? '').trim();
-    if (tag.length === 0 || TAG_NOISE.has(tag)) continue;
-    const key = tag.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(tag);
+    if (tag.length > 0 && !TAG_NOISE.has(tag)) {
+      const key = tag.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(tag);
+      }
+    }
+    match = re.exec(html);
   }
   return out;
 }
@@ -80,12 +83,14 @@ export function parseMoreLike(html: string): number[] {
   const out: number[] = [];
   const seen = new Set<number>();
   const re = /data-ds-appid="(\d+)"/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(html)) !== null) {
+  let match = re.exec(html);
+  while (match !== null) {
     const appid = Number(match[1]);
-    if (!Number.isInteger(appid) || seen.has(appid)) continue;
-    seen.add(appid);
-    out.push(appid);
+    if (Number.isInteger(appid) && !seen.has(appid)) {
+      seen.add(appid);
+      out.push(appid);
+    }
+    match = re.exec(html);
   }
   return out;
 }

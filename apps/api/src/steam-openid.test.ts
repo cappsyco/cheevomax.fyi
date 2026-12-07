@@ -1,5 +1,5 @@
-import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { afterEach, describe, it } from 'node:test';
 import { verifyAssertion } from './steam-openid';
 
 const RETURN_TO = 'https://api.example.com/auth/steam/return?state=abc';

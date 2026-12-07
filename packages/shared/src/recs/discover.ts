@@ -11,7 +11,19 @@
 //      (recs/taste) where the candidate has been crawled, blended.
 
 import { createHash } from 'node:crypto';
-import { and, count, eq, gt, inArray, isNull, ne, notExists, notInArray, or, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  ne,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { Db } from '../db/client';
 import {
   achievementStats,
@@ -28,8 +40,8 @@ import {
 import type { StoreClient } from '../steam/store';
 import type { StoreTagsClient } from '../steam/store-tags';
 import { parseReviewSummary, reviewMeetsMinimum } from '../steam/store-tags';
-import { buildGameDoc, buildIdf, tasteScores, weightDocs } from './taste';
 import { scoreTagTaste } from './tagTaste';
+import { buildGameDoc, buildIdf, tasteScores, weightDocs } from './taste';
 
 const TAGS_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 
@@ -94,7 +106,11 @@ export async function cachedTagCount(db: Db): Promise<number> {
  * time, so callers that refresh can treat them as missing; ranking reads pass
  * nothing and use whatever is cached.
  */
-async function tagsFor(db: Db, appids: number[], freshSince?: number): Promise<Map<number, string[]>> {
+async function tagsFor(
+  db: Db,
+  appids: number[],
+  freshSince?: number,
+): Promise<Map<number, string[]>> {
   if (appids.length === 0) return new Map();
   const rows = await db
     .select({ appid: steamTags.appid, tags: steamTags.tags })
@@ -168,12 +184,7 @@ export async function completedGames(db: Db, userId: number): Promise<number[]> 
     .from(userAchievements)
     .where(eq(userAchievements.userId, userId))
     .groupBy(userAchievements.appid)
-    .having(
-      and(
-        sql`count(*) > 0`,
-        sql`sum(${userAchievements.unlocked}) = count(*)`,
-      ),
-    );
+    .having(and(sql`count(*) > 0`, sql`sum(${userAchievements.unlocked}) = count(*)`));
   return rows.map((r) => r.appid);
 }
 
@@ -251,9 +262,7 @@ async function resolveCandidates(
     .where(inArray(games.appid, candidates));
   // Rows owned by library sync (or pre-dating the source column) must never be
   // rewritten or deleted by a discover refresh, or their achievement counts break.
-  const foreign = new Set(
-    existing.filter((r) => r.source !== 'discover').map((r) => r.appid),
-  );
+  const foreign = new Set(existing.filter((r) => r.source !== 'discover').map((r) => r.appid));
   candidates = candidates.filter((id) => !foreign.has(id));
   const known = new Set(existing.map((r) => r.appid));
   // A forced refresh re-validates rows we already cached, so stale entries
@@ -338,18 +347,20 @@ async function resolveCandidates(
   // Rows still referenced by crawl_queue cannot be deleted (foreign key), and
   // they are not discover-only rows anyway, so they are left in place.
   if (force && rejected.length > 0) {
-    await deps.db.delete(games).where(
-      and(
-        inArray(games.appid, rejected),
-        eq(games.source, 'discover'),
-        notExists(
-          deps.db
-            .select({ appid: crawlQueue.appid })
-            .from(crawlQueue)
-            .where(eq(crawlQueue.appid, games.appid)),
+    await deps.db
+      .delete(games)
+      .where(
+        and(
+          inArray(games.appid, rejected),
+          eq(games.source, 'discover'),
+          notExists(
+            deps.db
+              .select({ appid: crawlQueue.appid })
+              .from(crawlQueue)
+              .where(eq(crawlQueue.appid, games.appid)),
+          ),
         ),
-      ),
-    );
+      );
   }
   return viable;
 }
@@ -426,7 +437,8 @@ export async function refreshDiscover(
   const viable = await resolveCandidates(deps, candidates, force);
   const candidateTags = await ensureTags(deps, viable, budget);
 
-  const tagsComplete = profileTags.tags.size >= profileAppids.length && candidateTags.tags.size >= viable.length;
+  const tagsComplete =
+    profileTags.tags.size >= profileAppids.length && candidateTags.tags.size >= viable.length;
   if (budget.remaining > 0 && tagsComplete) {
     const now = Date.now();
     await deps.db
@@ -467,11 +479,7 @@ const TEXT_BLEND = 0.3;
  * Rank unowned discover candidates against a user's completed-game taste.
  * Reads only cached data (run refreshDiscover first / via the warm-up script).
  */
-export async function discoverFor(
-  db: Db,
-  userId: number,
-  limit = 60,
-): Promise<DiscoverResult[]> {
+export async function discoverFor(db: Db, userId: number, limit = 60): Promise<DiscoverResult[]> {
   let profileAppids = await completedGames(db, userId);
   if (profileAppids.length === 0) return [];
 
@@ -500,8 +508,13 @@ export async function discoverFor(
   const profileTags = await tagsFor(db, profileAppids);
 
   const candidateRows = await db
-    .select({ appid: games.appid, name: games.name, headerImage: games.headerImage,
-      iconUrl: games.iconUrl, releaseDate: games.releaseDate })
+    .select({
+      appid: games.appid,
+      name: games.name,
+      headerImage: games.headerImage,
+      iconUrl: games.iconUrl,
+      releaseDate: games.releaseDate,
+    })
     .from(games)
     .where(
       and(
@@ -514,7 +527,7 @@ export async function discoverFor(
       ),
     );
 
-  let candidateAppids = candidateRows.map((r) => r.appid).filter((id) => !blacklisted.has(id));
+  const candidateAppids = candidateRows.map((r) => r.appid).filter((id) => !blacklisted.has(id));
   if (candidateAppids.length === 0) return [];
 
   const candidateTags = await tagsFor(db, candidateAppids);
@@ -548,20 +561,24 @@ export async function discoverFor(
     nameByAppid.set(row.appid, row.name ?? `App ${row.appid}`);
   }
 
-  const textScores = await achievementTextScores(db, userId, profileAppids, [...candidateMap.keys()]);
+  const textScores = await achievementTextScores(db, userId, profileAppids, [
+    ...candidateMap.keys(),
+  ]);
 
   const out: DiscoverResult[] = [];
   for (const match of tagMatches) {
     const row = gameByAppid.get(match.appid);
     if (!row) continue;
     const textScore = textScores.get(match.appid) ?? null;
-    const score = textScore === null ? match.score : (1 - TEXT_BLEND) * match.score + TEXT_BLEND * textScore;
+    const score =
+      textScore === null ? match.score : (1 - TEXT_BLEND) * match.score + TEXT_BLEND * textScore;
     out.push({
       appid: match.appid,
       name: row.name ?? `App ${match.appid}`,
-      headerUrl: row.headerImage && row.headerImage.length > 0
-        ? row.headerImage
-        : `https://cdn.cloudflare.steamstatic.com/steam/apps/${match.appid}/header.jpg`,
+      headerUrl:
+        row.headerImage && row.headerImage.length > 0
+          ? row.headerImage
+          : `https://cdn.cloudflare.steamstatic.com/steam/apps/${match.appid}/header.jpg`,
       iconUrl: row.iconUrl ?? null,
       releaseDate: row.releaseDate ?? null,
       tagScore: match.score,
@@ -608,7 +625,10 @@ async function achievementTextScores(
   const byGame = new Map<number, { total: number; unlocked: number; texts: string[] }>();
   for (const r of texts) {
     let a = byGame.get(r.appid);
-    if (!a) byGame.set(r.appid, (a = { total: 0, unlocked: 0, texts: [] }));
+    if (!a) {
+      a = { total: 0, unlocked: 0, texts: [] };
+      byGame.set(r.appid, a);
+    }
     a.total += 1;
     if (r.unlocked) a.unlocked += 1;
     a.texts.push(r.displayName ?? '', r.description ?? '');

@@ -1,13 +1,13 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { profileFingerprint } from '../../../packages/shared/src/recs/discover';
+import { scoreTagTaste, tagOverlap } from '../../../packages/shared/src/recs/tagTaste';
 import {
   parseMoreLike,
   parseReviewSummary,
   parseStoreTags,
   reviewMeetsMinimum,
 } from '../../../packages/shared/src/steam/store-tags';
-import { scoreTagTaste, tagOverlap } from '../../../packages/shared/src/recs/tagTaste';
-import { profileFingerprint } from '../../../packages/shared/src/recs/discover';
 
 test('parseStoreTags extracts app_tag anchors and drops boilerplate', () => {
   const html = `
@@ -67,11 +67,8 @@ test('scoreTagTaste returns [] when the profile has no tags', () => {
   assert.deepEqual(matches, []);
 });
 
-test('parseReviewSummary handles Steam\'s mixed-case summary markup', () => {
-  assert.equal(
-    parseReviewSummary('<span class="game_review_summary mixed">Mixed</span>'),
-    'mixed',
-  );
+test("parseReviewSummary handles Steam's mixed-case summary markup", () => {
+  assert.equal(parseReviewSummary('<span class="game_review_summary mixed">Mixed</span>'), 'mixed');
   assert.equal(
     parseReviewSummary('<span class="game_review_summary very_positive">Very Positive</span>'),
     'very positive',

@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url';
-import { createPool } from 'mysql2/promise';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
 import type { Pool } from 'mysql2/promise';
+import { createPool } from 'mysql2/promise';
 import { config } from '../config';
 import * as schema from './schema';
 

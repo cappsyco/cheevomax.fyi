@@ -1,10 +1,10 @@
-import { and, count, eq, isNull } from 'drizzle-orm';
 import {
+  achievementStats,
   type CommunityAchievement,
   type CommunityClient,
-  achievementStats,
   type Db,
 } from '@cheevomax/shared';
+import { and, count, eq, isNull } from 'drizzle-orm';
 
 /**
  * True when this game has hidden achievements whose description is still
@@ -71,7 +71,8 @@ export async function applyCommunityData(
       if (Object.keys(patch).length === 0) continue;
 
       patch.lastUpdated = now;
-      await tx.update(achievementStats)
+      await tx
+        .update(achievementStats)
         .set(patch)
         .where(
           and(

@@ -1,16 +1,16 @@
-import type { FastifyInstance } from 'fastify';
-import { and, desc, eq, gt, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
   achievementStats,
   DEFAULT_TIERS,
+  type DifficultyTier,
   games,
   tierForScore,
   userAchievements,
   userGameProgress,
-  type DifficultyTier,
 } from '@cheevomax/shared';
-import { requireUser } from './me';
+import { and, desc, eq, gt, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../deps';
+import { requireUser } from './me';
 
 function tierBands(): Array<{ tier: DifficultyTier; min: number; nextMin: number | null }> {
   return DEFAULT_TIERS.map((band, idx) => ({
@@ -47,22 +47,15 @@ export function registerProfileRoutes(app: FastifyInstance, deps: Deps): void {
       );
 
     // Games where every tracked achievement is unlocked.
-    const [completedRow] = await deps.db
-      .select({ n: sql<number>`count(*)` })
-      .from(
-        deps.db
-          .select({ appid: userAchievements.appid })
-          .from(userAchievements)
-          .where(eq(userAchievements.userId, user.id))
-          .groupBy(userAchievements.appid)
-          .having(
-            and(
-              sql`count(*) > 0`,
-              sql`sum(${userAchievements.unlocked}) = count(*)`,
-            ),
-          )
-          .as('completed'),
-      );
+    const [completedRow] = await deps.db.select({ n: sql<number>`count(*)` }).from(
+      deps.db
+        .select({ appid: userAchievements.appid })
+        .from(userAchievements)
+        .where(eq(userAchievements.userId, user.id))
+        .groupBy(userAchievements.appid)
+        .having(and(sql`count(*) > 0`, sql`sum(${userAchievements.unlocked}) = count(*)`))
+        .as('completed'),
+    );
 
     // Tier breakdown of the user's *unlocked* achievements.
     const tierRows = await deps.db
@@ -118,13 +111,7 @@ export function registerProfileRoutes(app: FastifyInstance, deps: Deps): void {
           ),
         )
         .leftJoin(games, eq(games.appid, userAchievements.appid))
-        .where(
-          and(
-            eq(userAchievements.userId, user.id),
-            eq(userAchievements.unlocked, 1),
-            extra,
-          ),
-        );
+        .where(and(eq(userAchievements.userId, user.id), eq(userAchievements.unlocked, 1), extra));
 
     const [rarest] = await marqueeBase(sql`${achievementStats.globalPct} is not null`)
       .orderBy(achievementStats.globalPct)
@@ -143,10 +130,7 @@ export function registerProfileRoutes(app: FastifyInstance, deps: Deps): void {
             icon: row.icon,
             globalPct: row.globalPct,
             difficulty: row.finalDifficulty,
-            tier:
-              row.finalDifficulty == null
-                ? null
-                : tierForScore(row.finalDifficulty),
+            tier: row.finalDifficulty == null ? null : tierForScore(row.finalDifficulty),
             unlockedAt: row.unlockedAt,
           }
         : null;

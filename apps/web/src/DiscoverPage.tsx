@@ -1,36 +1,13 @@
-import { useEffect, useState } from 'react';
-import { blacklistDiscoverAppid, blacklistDiscoverProfile, fetchDiscover, requestDiscoverRefresh, type DiscoverGame, type DiscoverResponse } from './api';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  blacklistDiscoverAppid,
+  blacklistDiscoverProfile,
+  type DiscoverGame,
+  type DiscoverResponse,
+  fetchDiscover,
+  requestDiscoverRefresh,
+} from './api';
 import { ArrowLeftIcon } from './icons';
-
-function MatchBadge({ value }: { value: number }) {
-  const pct = Math.round(value * 100);
-  let label = 'Low match';
-  let barColor = 'bg-zinc-400';
-  if (pct >= 80) {
-    label = 'Great match';
-    barColor = 'bg-emerald-400';
-  } else if (pct >= 60) {
-    label = 'Good match';
-    barColor = 'bg-emerald-500';
-  } else if (pct >= 40) {
-    label = 'Solid match';
-    barColor = 'bg-pink-400';
-  } else if (pct >= 25) {
-    label = 'Decent match';
-    barColor = 'bg-pink-300';
-  }
-  return (
-    <div className="flex flex-col items-end gap-1 text-right">
-      <span className="text-xs text-zinc-300">{label}</span>
-      <div className="flex items-center gap-2">
-        <div className="h-1.5 w-16 overflow-hidden rounded bg-zinc-800">
-          <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
-        </div>
-        <span className="text-xs tabular-nums text-zinc-400">{pct}%</span>
-      </div>
-    </div>
-  );
-}
 
 function DiscoverRow({
   game,
@@ -89,6 +66,7 @@ function DiscoverRow({
             ⋮
           </button>
           {menuOpen && (
+            // biome-ignore lint/a11y/noStaticElementInteractions: the menu also closes when focus leaves its buttons, so hover-out is a pointer-only convenience.
             <div
               className="absolute right-0 top-8 z-10 w-56 rounded-md border border-zinc-700 bg-zinc-900 shadow-lg"
               onMouseLeave={() => setMenuOpen(false)}
@@ -121,18 +99,12 @@ function DiscoverRow({
   );
 }
 
-export function DiscoverPage({
-  onBack,
-  backLabel,
-}: {
-  onBack: () => void;
-  backLabel: string;
-}) {
+export function DiscoverPage({ onBack, backLabel }: { onBack: () => void; backLabel: string }) {
   const [data, setData] = useState<DiscoverResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = (refresh = true) => {
+  const load = useCallback((refresh = true) => {
     setLoading(true);
     setError(null);
     return fetchDiscover(refresh)
@@ -144,16 +116,24 @@ export function DiscoverPage({
         setError((e as Error).message);
         setLoading(false);
       });
-  };
+  }, []);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const hideGame = async (appid: number) => {
     try {
       await blacklistDiscoverAppid(appid);
-      setData((d) => (d ? { ...d, games: d.games.filter((g) => g.appid !== appid), count: d.games.filter((g) => g.appid !== appid).length } : d));
+      setData((d) =>
+        d
+          ? {
+              ...d,
+              games: d.games.filter((g) => g.appid !== appid),
+              count: d.games.filter((g) => g.appid !== appid).length,
+            }
+          : d,
+      );
     } catch {
       // ignore
     }
@@ -234,9 +214,14 @@ export function DiscoverPage({
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-          {data.games.map((game) => (
-            <DiscoverRow key={game.appid} game={game} onHide={hideGame} onIgnoreSource={ignoreSource} />
-          ))}
+              {data.games.map((game) => (
+                <DiscoverRow
+                  key={game.appid}
+                  game={game}
+                  onHide={hideGame}
+                  onIgnoreSource={ignoreSource}
+                />
+              ))}
             </div>
           )}
         </>

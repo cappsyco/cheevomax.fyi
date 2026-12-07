@@ -1,19 +1,19 @@
-import { and, eq, sql } from 'drizzle-orm';
 import {
   achievementPctHistory,
   achievementStats,
-  type Db,
-  SCORING_VERSION,
   computeConditionalRarity,
   computeConfidence,
   computeCorpusDifficultyScores,
   computeNudge,
   computePriorDifficulty,
+  type Db,
   estimateGameDeflation,
   medianLogPct,
   reanchorPct,
+  SCORING_VERSION,
   tierForScore,
 } from '@cheevomax/shared';
+import { and, eq, sql } from 'drizzle-orm';
 import { loadOwnerLows } from './owners';
 
 interface LatestRow {

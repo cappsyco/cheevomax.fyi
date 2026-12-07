@@ -1,12 +1,12 @@
-import { and, eq, exists, gt, inArray, isNull, notExists } from 'drizzle-orm';
 import {
   achievementStats,
   crawlQueue,
+  type Db,
   games,
   userAchievements,
   userGameProgress,
-  type Db,
 } from '@cheevomax/shared';
+import { and, eq, exists, gt, inArray, isNull, notExists } from 'drizzle-orm';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Games Steam reports no stats for are re-checked ~90 days out; genuine
@@ -48,12 +48,7 @@ export async function pruneNoAchievementGames(
           db
             .select({ appid: crawlQueue.appid })
             .from(crawlQueue)
-            .where(
-              and(
-                eq(crawlQueue.appid, games.appid),
-                gt(crawlQueue.nextCrawlAt, cutoff),
-              ),
-            ),
+            .where(and(eq(crawlQueue.appid, games.appid), gt(crawlQueue.nextCrawlAt, cutoff))),
         ),
       ),
     );
@@ -64,12 +59,8 @@ export async function pruneNoAchievementGames(
     .where(eq(games.totalAchievements, 0));
 
   const removed = await db.transaction(async (tx) => {
-    await tx
-      .delete(userAchievements)
-      .where(inArray(userAchievements.appid, noAchievementAppids));
-    return tx
-      .delete(userGameProgress)
-      .where(inArray(userGameProgress.appid, noAchievementAppids));
+    await tx.delete(userAchievements).where(inArray(userAchievements.appid, noAchievementAppids));
+    return tx.delete(userGameProgress).where(inArray(userGameProgress.appid, noAchievementAppids));
   });
 
   return { marked: marked[0].affectedRows, removed: removed[0].affectedRows };

@@ -20,8 +20,7 @@ export interface CommunityClientOptions {
   maxRetries?: number;
 }
 
-const DEFAULT_USER_AGENT =
-  'Mozilla/5.0 (compatible; CheevomaxBot/0.1; +https://cheevomax.fyi)';
+const DEFAULT_USER_AGENT = 'Mozilla/5.0 (compatible; CheevomaxBot/0.1; +https://cheevomax.fyi)';
 
 interface RawCommunityAchievement {
   api_name?: string;
@@ -63,9 +62,7 @@ function findGroupContainer(node: unknown, depth = 0): GroupContainer | null {
 }
 
 function extractSsrData(html: string): unknown {
-  const match = html.match(
-    /<script[^>]*\bid=["']valve-ssr-data["'][^>]*>([\s\S]*?)<\/script>/i,
-  );
+  const match = html.match(/<script[^>]*\bid=["']valve-ssr-data["'][^>]*>([\s\S]*?)<\/script>/i);
   if (!match || match[1] === undefined) {
     throw new Error('valve-ssr-data script not found');
   }
@@ -100,8 +97,7 @@ export function parseCommunityAchievements(html: string): CommunityAchievement[]
     }
   }
 
-  const container =
-    findGroupContainer(queryData) ?? findGroupContainer(root) ?? null;
+  const container = findGroupContainer(queryData) ?? findGroupContainer(root) ?? null;
   if (!container) return [];
 
   const out: CommunityAchievement[] = [];
@@ -149,10 +145,7 @@ export class CommunityClient {
     await this.options.bucket.take();
 
     const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(),
-      this.options.timeoutMs,
-    );
+    const timeout = setTimeout(() => controller.abort(), this.options.timeoutMs);
 
     let response: Response;
     try {

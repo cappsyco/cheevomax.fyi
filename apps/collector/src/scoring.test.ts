@@ -1,5 +1,5 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import {
   computeConditionalRarity,
   computeConfidence,
@@ -7,9 +7,9 @@ import {
   estimateGameDeflation,
   isQuickWin,
   medianLogPct,
+  REANCHOR_MIN_FACTOR,
   reanchorPct,
   tierForScore,
-  REANCHOR_MIN_FACTOR,
 } from '../../../packages/shared/src/scoring/scoring';
 
 test('corpus difficulty: hardest scores near 100, easiest near 0', () => {
@@ -103,31 +103,19 @@ test('confidence: order and owner scaling', () => {
 });
 
 test('quick win: easy, common, no hard wording', () => {
-  assert.equal(
-    isQuickWin({ finalDifficulty: 10, nlpPrior: 0.5, conditionalRarity: 0.9 }),
-    true,
-  );
+  assert.equal(isQuickWin({ finalDifficulty: 10, nlpPrior: 0.5, conditionalRarity: 0.9 }), true);
 });
 
 test('quick win: rejected above Bronze tier', () => {
-  assert.equal(
-    isQuickWin({ finalDifficulty: 55, nlpPrior: 0.5, conditionalRarity: 0.9 }),
-    false,
-  );
+  assert.equal(isQuickWin({ finalDifficulty: 55, nlpPrior: 0.5, conditionalRarity: 0.9 }), false);
 });
 
 test('quick win: rejected when NLP prior signals difficulty', () => {
-  assert.equal(
-    isQuickWin({ finalDifficulty: 10, nlpPrior: 0.8, conditionalRarity: 0.9 }),
-    false,
-  );
+  assert.equal(isQuickWin({ finalDifficulty: 10, nlpPrior: 0.8, conditionalRarity: 0.9 }), false);
 });
 
 test('quick win: rejected when not common (low conditional rarity)', () => {
-  assert.equal(
-    isQuickWin({ finalDifficulty: 10, nlpPrior: 0.5, conditionalRarity: 0.2 }),
-    false,
-  );
+  assert.equal(isQuickWin({ finalDifficulty: 10, nlpPrior: 0.5, conditionalRarity: 0.2 }), false);
 });
 
 test('quick win: rejected when unobtainable', () => {
@@ -187,9 +175,9 @@ test('re-anchor: Gone Home moves down while VVVVVV shape survives (fixture pair)
       globalPct,
       game: 'gonehome',
     })),
-    ...[18.4, 7.7, 6, 4.4, 3.2, 2.7, 2.6, 2.1, 2, 1.9, 1.7, 1.7, 1.6, 1.4, 1.2, 1.1, 1.1, 1, 0.9].map(
-      (globalPct, i) => ({ key: `vv-${i}`, globalPct, game: 'vvvvvv' }),
-    ),
+    ...[
+      18.4, 7.7, 6, 4.4, 3.2, 2.7, 2.6, 2.1, 2, 1.9, 1.7, 1.7, 1.6, 1.4, 1.2, 1.1, 1.1, 1, 0.9,
+    ].map((globalPct, i) => ({ key: `vv-${i}`, globalPct, game: 'vvvvvv' })),
   ];
 
   const byGame = new Map<string, number[]>();
@@ -225,9 +213,7 @@ test('re-anchor: Gone Home moves down while VVVVVV shape survives (fixture pair)
   // Within-game ordering is preserved exactly (monotone transform):
   // higher global_pct must never score harder than lower, per game.
   for (const [game, pcts] of byGame) {
-    const rows = corpus
-      .filter((r) => r.game === game)
-      .sort((a, b) => b.globalPct - a.globalPct);
+    const rows = corpus.filter((r) => r.game === game).sort((a, b) => b.globalPct - a.globalPct);
     for (let i = 1; i < rows.length; i++) {
       assert.ok(
         scores.get(rows[i - 1]!.key)! <= scores.get(rows[i]!.key)!,

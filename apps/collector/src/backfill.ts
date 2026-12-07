@@ -1,20 +1,12 @@
+import { crawlQueue, enqueueGames, games, openDb, resetCrawlSchedule } from '@cheevomax/shared';
 import { count, lte } from 'drizzle-orm';
-import {
-  crawlQueue,
-  enqueueGames,
-  games,
-  openDb,
-  resetCrawlSchedule,
-} from '@cheevomax/shared';
 
 async function main(): Promise<void> {
   const db = await openDb();
   const now = Date.now();
 
   // Count known games.
-  const gameRows = await db
-    .select({ appid: games.appid })
-    .from(games);
+  const gameRows = await db.select({ appid: games.appid }).from(games);
   const allGames = gameRows.map((r) => r.appid);
 
   // Enqueue any missing; reset ALL queue rows to be due immediately.
@@ -25,10 +17,9 @@ async function main(): Promise<void> {
   const reset = await resetCrawlSchedule(db);
 
   const queueSize = (await db.select({ n: count() }).from(crawlQueue))[0]?.n ?? 0;
-  const due = (await db
-      .select({ n: count() })
-      .from(crawlQueue)
-      .where(lte(crawlQueue.nextCrawlAt, now)))[0]?.n ?? 0;
+  const due =
+    (await db.select({ n: count() }).from(crawlQueue).where(lte(crawlQueue.nextCrawlAt, now)))[0]
+      ?.n ?? 0;
 
   console.log('[backfill] games known:', allGames.length);
   console.log('[backfill] newly queued:', inserted);

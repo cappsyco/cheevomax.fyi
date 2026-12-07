@@ -1,5 +1,5 @@
+import { type Db, gamePlayerEstimates, games } from '@cheevomax/shared';
 import { inArray } from 'drizzle-orm';
-import { gamePlayerEstimates, games, type Db } from '@cheevomax/shared';
 
 const STEAMSPY_BASE = 'https://steamspy.com/api.php';
 const OWNER_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -30,10 +30,7 @@ function bandConfidence(band: OwnerBand): number {
   return 0.6;
 }
 
-export async function fetchOwnerBand(
-  appid: number,
-  timeoutMs: number,
-): Promise<OwnerBand | null> {
+export async function fetchOwnerBand(appid: number, timeoutMs: number): Promise<OwnerBand | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -85,7 +82,8 @@ export async function refreshOwnerBands(
     for (const r of rows) existing.set(r.appid, r.computedAt);
   }
 
-  const candidates = options.appids ?? (await db.select({ appid: games.appid }).from(games)).map((r) => r.appid);
+  const candidates =
+    options.appids ?? (await db.select({ appid: games.appid }).from(games)).map((r) => r.appid);
 
   const due = candidates.filter((appid) => {
     if (options.force) return true;
@@ -103,7 +101,8 @@ export async function refreshOwnerBands(
     if (!band) {
       failed += 1;
     } else {
-      await db.insert(gamePlayerEstimates)
+      await db
+        .insert(gamePlayerEstimates)
         .values({
           appid,
           estimatedPlayers: band.low,
@@ -135,7 +134,10 @@ export async function loadOwnerLows(db: Db, appids?: number[]): Promise<Map<numb
       estimatedPlayers: gamePlayerEstimates.estimatedPlayers,
     })
     .from(gamePlayerEstimates);
-  const rows = appids && appids.length > 0 ? await query.where(inArray(gamePlayerEstimates.appid, appids)) : await query;
+  const rows =
+    appids && appids.length > 0
+      ? await query.where(inArray(gamePlayerEstimates.appid, appids))
+      : await query;
   const map = new Map<number, number>();
   for (const r of rows) {
     if (r.estimatedPlayers != null) map.set(r.appid, r.estimatedPlayers);

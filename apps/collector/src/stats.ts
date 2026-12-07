@@ -1,11 +1,5 @@
+import { achievementPctHistory, config, crawlQueue, games, openDb } from '@cheevomax/shared';
 import { count, desc, eq, isNull, sql } from 'drizzle-orm';
-import {
-  achievementPctHistory,
-  config,
-  crawlQueue,
-  games,
-  openDb,
-} from '@cheevomax/shared';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -15,18 +9,22 @@ async function show(): Promise<void> {
 
   const gameCount = (await db.select({ value: count() }).from(games))[0]?.value ?? 0;
   const queueCount = (await db.select({ value: count() }).from(crawlQueue))[0]?.value ?? 0;
-  const dueCount = (await db
-    .select({ value: count() })
-    .from(crawlQueue)
-    .where(sql`${crawlQueue.nextCrawlAt} <= ${now}`))[0]?.value;
-  const snapshotRows = (await db.select({ value: count() }).from(achievementPctHistory))[0]?.value ?? 0;
-  const distinctGames = (await db
-    .select({ value: sql<number>`count(distinct ${achievementPctHistory.appid})` })
-    .from(achievementPctHistory))[0]?.value;
-  const noStats = (await db
-    .select({ value: count() })
-    .from(games)
-    .where(isNull(games.totalAchievements)))[0]?.value;
+  const dueCount = (
+    await db
+      .select({ value: count() })
+      .from(crawlQueue)
+      .where(sql`${crawlQueue.nextCrawlAt} <= ${now}`)
+  )[0]?.value;
+  const snapshotRows =
+    (await db.select({ value: count() }).from(achievementPctHistory))[0]?.value ?? 0;
+  const distinctGames = (
+    await db
+      .select({ value: sql<number>`count(distinct ${achievementPctHistory.appid})` })
+      .from(achievementPctHistory)
+  )[0]?.value;
+  const noStats = (
+    await db.select({ value: count() }).from(games).where(isNull(games.totalAchievements))
+  )[0]?.value;
 
   console.log('Cheevomax collector — data summary');
   console.log(`  database        ${config.MYSQL_HOST}/${config.MYSQL_DATABASE}`);

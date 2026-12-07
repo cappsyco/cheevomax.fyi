@@ -1,11 +1,11 @@
-import { eq, sql } from 'drizzle-orm';
 import {
-  type SteamClient,
   achievementStats,
   classifyAchievement,
-  schemaSnapshots,
   type Db,
+  type SteamClient,
+  schemaSnapshots,
 } from '@cheevomax/shared';
+import { eq, sql } from 'drizzle-orm';
 
 // Achievement schemas change rarely; refetch weekly so S4 (schema diff) can
 // detect added/removed achievements without hammering Steam.
@@ -37,7 +37,7 @@ export async function ensureSchema(
 ): Promise<SchemaOutcome> {
   if (await schemaFresh(db, appid, now)) return 'skipped';
 
-  let schema;
+  let schema: Awaited<ReturnType<typeof steam.getSchemaForGame>>;
   try {
     schema = await steam.getSchemaForGame(appid);
   } catch {
@@ -45,18 +45,18 @@ export async function ensureSchema(
   }
   if (schema.length === 0) return 'failed';
 
-  await db.insert(schemaSnapshots)
-    .values({
-      appid,
-      rawJson: JSON.stringify(schema),
-      capturedAt: now,
-    });
+  await db.insert(schemaSnapshots).values({
+    appid,
+    rawJson: JSON.stringify(schema),
+    capturedAt: now,
+  });
 
   await db.transaction(async (tx) => {
     for (const a of schema) {
       const nlp = classifyAchievement(a.displayName, a.description);
       const flags = JSON.stringify(nlp.flags);
-      await tx.insert(achievementStats)
+      await tx
+        .insert(achievementStats)
         .values({
           appid,
           achievementApiName: a.apiName,

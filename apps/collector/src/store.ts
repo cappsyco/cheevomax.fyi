@@ -1,9 +1,4 @@
-import {
-  StoreClient,
-  TokenBucket,
-  config,
-  openDb,
-} from '@cheevomax/shared';
+import { config, openDb, StoreClient, TokenBucket } from '@cheevomax/shared';
 import { missingHeaderImageAppids, refreshStoreImage } from './lib/store';
 
 // Store appdetails is rate limited (~200 requests / 5 min); pace under it.
@@ -58,9 +53,7 @@ async function main(): Promise<void> {
   }
 
   const remaining = (await missingHeaderImageAppids(db)).length;
-  console.log(
-    `[store] done: ${resolved} resolved, ${none} without image, ${failed} failed`,
-  );
+  console.log(`[store] done: ${resolved} resolved, ${none} without image, ${failed} failed`);
   console.log(`[store] games still unchecked: ${remaining}`);
   await db.$client.end();
 }

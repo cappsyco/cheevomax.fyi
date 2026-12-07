@@ -128,9 +128,7 @@ export interface Next100Response {
   matchFloor?: number;
 }
 
-export async function fetchNext100(
-  filter: Next100Filter = 'all',
-): Promise<Next100Response> {
+export async function fetchNext100(filter: Next100Filter = 'all'): Promise<Next100Response> {
   return json<Next100Response>(
     await fetch(`/api/library/next-100?filter=${encodeURIComponent(filter)}`),
   );
@@ -231,10 +229,9 @@ export async function fetchCurrentLibrarySync(): Promise<SyncResult | null> {
 }
 
 export async function advanceLibrarySync(jobId: string): Promise<SyncResult | null> {
-  const response = await fetch(
-    `/api/library/sync/${encodeURIComponent(jobId)}/next`,
-    { method: 'POST' },
-  );
+  const response = await fetch(`/api/library/sync/${encodeURIComponent(jobId)}/next`, {
+    method: 'POST',
+  });
   // A missing/expired job (e.g. superseded by a newer sync, or evicted after
   // its TTL) is not an error — the loop just stops.
   if (response.status === 404) return null;

@@ -1,10 +1,10 @@
 import {
-  StoreClient,
-  StoreTagsClient,
-  TokenBucket,
   config,
   openDb,
   refreshDiscover,
+  StoreClient,
+  StoreTagsClient,
+  TokenBucket,
   users,
 } from '@cheevomax/shared';
 

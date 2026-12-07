@@ -1,5 +1,5 @@
+import { achievementPctHistory, closeDb, type Db, games, openDb } from '@cheevomax/shared';
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { achievementPctHistory, games, openDb, closeDb, type Db } from '@cheevomax/shared';
 
 // Throwaway Day-2 validation spike (docs/implementation_guidance.md).
 // Tests the two assumptions the project plan rests on:
@@ -45,17 +45,14 @@ async function loadGame(db: Db, appid: number, capturedAt: number): Promise<Achi
     })
     .from(achievementPctHistory)
     .where(
-      and(
-        eq(achievementPctHistory.appid, appid),
-        eq(achievementPctHistory.capturedAt, capturedAt),
-      ),
+      and(eq(achievementPctHistory.appid, appid), eq(achievementPctHistory.capturedAt, capturedAt)),
     );
 }
 
 function rank(values: Achievement[]): Map<string, number> {
   const sorted = [...values].sort((a, b) => b.pct - a.pct);
   const positions = new Map<string, number>();
-  sorted.forEach((a, i) => positions.set(a.apiName, i + 1));
+  for (const [i, a] of sorted.entries()) positions.set(a.apiName, i + 1);
   return positions;
 }
 
@@ -94,10 +91,9 @@ function minimalDenominator(values: Achievement[]): { min: number; tol: number }
 
 async function steamspyOwners(appid: number): Promise<{ owners: string; low: number } | null> {
   try {
-    const res = await fetch(
-      `https://steamspy.com/api.php?request=appdetails&appid=${appid}`,
-      { signal: AbortSignal.timeout(20_000) },
-    );
+    const res = await fetch(`https://steamspy.com/api.php?request=appdetails&appid=${appid}`, {
+      signal: AbortSignal.timeout(20_000),
+    });
     if (!res.ok) return null;
     const json = (await res.json()) as { owners?: string };
     if (!json.owners) return null;
@@ -159,7 +155,8 @@ async function main(): Promise<void> {
   }
   const rankBy = (sel: (x: (typeof pooled)[number]) => number): Map<string, number> => {
     const m = new Map<string, number>();
-    [...pooled].sort((a, b) => sel(b) - sel(a)).forEach((x, i) => m.set(x.key, i + 1));
+    const ranked = [...pooled].sort((a, b) => sel(b) - sel(a));
+    for (const [i, x] of ranked.entries()) m.set(x.key, i + 1);
     return m;
   };
   const rawPooled = rankBy((x) => x.raw);
@@ -201,9 +198,7 @@ async function main(): Promise<void> {
         : 'S7 reconstruction FAILS — denominator is only known up to ~1000x, useless vs real player bases.'
     }`,
   );
-  console.log(
-    `  (one-decimal rounding caps reconstructable denominator at ~1000 for every game)`,
-  );
+  console.log(`  (one-decimal rounding caps reconstructable denominator at ~1000 for every game)`);
   await closeDb(db);
 }
 

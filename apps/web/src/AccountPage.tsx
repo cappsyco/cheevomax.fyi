@@ -1,9 +1,5 @@
 import { useState } from 'react';
-import {
-  deleteAccount,
-  exportAccountData,
-  type Me,
-} from './api';
+import { deleteAccount, exportAccountData, type Me } from './api';
 import { ArrowLeftIcon, SignOutIcon } from './icons';
 
 export function AccountPage({
@@ -35,9 +31,7 @@ export function AccountPage({
 
       <section className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
         <div className="flex items-center gap-4">
-          {me.avatarUrl && (
-            <img src={me.avatarUrl} alt="" className="h-16 w-16 rounded" />
-          )}
+          {me.avatarUrl && <img src={me.avatarUrl} alt="" className="h-16 w-16 rounded" />}
           <div className="min-w-0">
             <div className="truncate text-lg font-semibold">{me.username ?? me.steamId}</div>
             <a
@@ -99,8 +93,8 @@ function DataSection({ onAccountDeleted }: { onAccountDeleted: () => void }) {
     <section className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
       <h2 className="text-sm font-semibold text-zinc-200">Your data</h2>
       <p className="mt-1 text-sm text-zinc-400">
-        Download everything Cheevomax stores about you, or permanently remove your account and
-        all linked progress.
+        Download everything Cheevomax stores about you, or permanently remove your account and all
+        linked progress.
       </p>
 
       {error && (

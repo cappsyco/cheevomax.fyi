@@ -18,7 +18,11 @@ const EnvSchema = z.object({
     .transform((p) => resolve(repoRoot(), p)),
   TICK_BUDGET: z.coerce.number().int().positive().default(100),
   REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
-  LOCK_STALE_MS: z.coerce.number().int().positive().default(30 * 60 * 1000),
+  LOCK_STALE_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(30 * 60 * 1000),
   STEAM_API_BASE: z.url().default('https://api.steampowered.com'),
   STEAM_COMMUNITY_BASE: z.url().default('https://steamcommunity.com'),
   STEAM_STORE_API_BASE: z.url().default('https://store.steampowered.com/api'),
@@ -33,7 +37,11 @@ const EnvSchema = z.object({
   WEB_ORIGIN: z.url().default('http://localhost:5173'),
   PUBLIC_API_URL: z.url().default('http://localhost:3000'),
   SESSION_SECRET: z.string().min(16).optional(),
-  SESSION_TTL_MS: z.coerce.number().int().positive().default(30 * 24 * 60 * 60 * 1000),
+  SESSION_TTL_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(30 * 24 * 60 * 60 * 1000),
   /**
    * Fastify trustProxy: which upstream hops may set X-Forwarded-* headers.
    * Accepts 'loopback' (default), a comma-separated IP/CIDR list, or 'false'.

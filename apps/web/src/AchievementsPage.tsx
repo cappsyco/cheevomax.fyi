@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchAllAchievements, type AllAchievement } from './api';
+import { type AllAchievement, fetchAllAchievements } from './api';
 import { ArrowLeftIcon } from './icons';
 import { SearchInput } from './SearchInput';
 
@@ -18,7 +18,12 @@ function sortValue(a: AllAchievement, key: SortKey): number | null {
   return a.globalPct == null ? null : -a.globalPct;
 }
 
-function compareAchievements(a: AllAchievement, b: AllAchievement, key: SortKey, dir: SortDir): number {
+function compareAchievements(
+  a: AllAchievement,
+  b: AllAchievement,
+  key: SortKey,
+  dir: SortDir,
+): number {
   const av = sortValue(a, key);
   const bv = sortValue(b, key);
   if (av == null && bv == null) return a.displayName?.localeCompare(b.displayName ?? '') ?? 0;
@@ -61,11 +66,7 @@ function TierBadge({ tier }: { tier: string | null }) {
   }
   const key = tier as (typeof TIERS)[number];
   const cls = TIER_CLASS[key] ?? 'border-zinc-700 text-zinc-500';
-  return (
-    <span className={`rounded border px-2 py-0.5 text-xs font-medium ${cls}`}>
-      {tier}
-    </span>
-  );
+  return <span className={`rounded border px-2 py-0.5 text-xs font-medium ${cls}`}>{tier}</span>;
 }
 
 export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; backLabel: string }) {
@@ -106,7 +107,8 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
       .filter((a) => {
         if (tier !== 'All' && a.tier !== tier) return false;
         if (q) {
-          const text = `${a.gameName ?? ''} ${a.displayName ?? ''} ${a.apiName} ${a.description ?? ''}`.toLowerCase();
+          const text =
+            `${a.gameName ?? ''} ${a.displayName ?? ''} ${a.apiName} ${a.description ?? ''}`.toLowerCase();
           if (!text.includes(q)) return false;
         }
         return true;
@@ -144,6 +146,7 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
             <div className="flex overflow-hidden rounded-md border border-zinc-700">
               {(['All', ...TIERS] as const).map((t) => (
                 <button
+                  type="button"
                   key={t}
                   onClick={() => setTier(t)}
                   className={`px-3 py-1.5 text-sm ${
@@ -157,6 +160,7 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
             <div className="flex overflow-hidden rounded-md border border-zinc-700">
               {(['difficulty', 'rarity'] as const).map((key) => (
                 <button
+                  type="button"
                   key={key}
                   onClick={() => setSortKey(key)}
                   className={`px-3 py-1.5 text-sm capitalize ${
@@ -168,6 +172,7 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
               ))}
             </div>
             <button
+              type="button"
               onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
               aria-label={`Sort direction: ${sortLabel}. Click to reverse.`}
               title={`Sort direction: ${sortLabel}. Click to reverse.`}
@@ -176,11 +181,7 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
               <span aria-hidden="true">{sortDir === 'desc' ? '↓' : '↑'}</span>
               {sortDir === 'desc' ? 'Highest first' : 'Lowest first'}
             </button>
-            <SearchInput
-              value={query}
-              onChange={setQuery}
-              placeholder="Search achievements…"
-            />
+            <SearchInput value={query} onChange={setQuery} placeholder="Search achievements…" />
           </div>
 
           <div className="mb-2 text-xs text-zinc-500">
@@ -204,8 +205,8 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800">
-                  {filtered.map((a, idx) => (
-                    <tr key={`${a.appid}-${a.apiName}-${idx}`} className="hover:bg-zinc-900/50">
+                  {filtered.map((a) => (
+                    <tr key={`${a.appid}-${a.apiName}`} className="hover:bg-zinc-900/50">
                       <td className="px-3 py-2">
                         <div className="flex items-center gap-2">
                           {a.icon ? (
@@ -220,7 +221,10 @@ export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; ba
                           <div>
                             <div className="font-medium">{a.displayName ?? a.apiName}</div>
                             {a.description && (
-                              <div className="text-xs text-zinc-400 truncate max-w-[400px]" title={a.description}>
+                              <div
+                                className="text-xs text-zinc-400 truncate max-w-[400px]"
+                                title={a.description}
+                              >
                                 {a.description}
                               </div>
                             )}

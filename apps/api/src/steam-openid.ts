@@ -31,7 +31,8 @@ export async function verifyAssertion(
 
   // Only the fields Steam signed are covered by the signature; an unsigned
   // claimed_id could be swapped for another account's.
-  const signed = typeof query['openid.signed'] === 'string' ? query['openid.signed'].split(',') : [];
+  const signed =
+    typeof query['openid.signed'] === 'string' ? query['openid.signed'].split(',') : [];
   if (!signed.includes('claimed_id') || !signed.includes('return_to')) return null;
 
   const params = new URLSearchParams();

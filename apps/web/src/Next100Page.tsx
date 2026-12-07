@@ -1,9 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  fetchNext100,
-  type Next100Filter,
-  type Next100Response,
-} from './api';
+import { fetchNext100, type Next100Filter, type Next100Response } from './api';
 import { ArrowLeftIcon } from './icons';
 
 const FILTERS: Array<{ value: Next100Filter; label: string }> = [
@@ -170,6 +166,7 @@ export function Next100Page({
             <div className="flex overflow-hidden rounded-md border border-zinc-700">
               {FILTERS.map((f) => (
                 <button
+                  type="button"
                   key={f.value}
                   onClick={() => setPlayed(f.value)}
                   className={`px-3 py-1.5 text-sm ${
@@ -185,22 +182,17 @@ export function Next100Page({
             <div className="text-xs text-zinc-500">
               {played === 'foryou' ? (
                 <>
-                  {data.count} match{data.count === 1 ? '' : 'es'} similar to games you
-                  100%ed
-                  {data.profileCount
-                    ? <> (taste profile from {data.profileCount} completed games)</>
-                    : null}
-                  {data.completedCount > 0 ? (
-                    <> · {data.completedCount} already at 100%</>
+                  {data.count} match{data.count === 1 ? '' : 'es'} similar to games you 100%ed
+                  {data.profileCount ? (
+                    <> (taste profile from {data.profileCount} completed games)</>
                   ) : null}
+                  {data.completedCount > 0 ? <> · {data.completedCount} already at 100%</> : null}
                 </>
               ) : (
                 <>
-                  {data.count} game{data.count === 1 ? '' : 's'} ranked by hardest
-                  achievement still missing, then effort
-                  {data.completedCount > 0 ? (
-                    <> · {data.completedCount} already at 100%</>
-                  ) : null}
+                  {data.count} game{data.count === 1 ? '' : 's'} ranked by hardest achievement still
+                  missing, then effort
+                  {data.completedCount > 0 ? <> · {data.completedCount} already at 100%</> : null}
                   {data.unobtainableHidden > 0 ? (
                     <> · {data.unobtainableHidden} hidden (unobtainable achievements)</>
                   ) : null}
@@ -226,23 +218,15 @@ export function Next100Page({
                   <thead>
                     <tr>
                       <th className="px-3 py-2 text-left font-medium text-zinc-400">Game</th>
-                      <th className="px-3 py-2 text-left font-medium text-zinc-400">
-                        Progress
-                      </th>
+                      <th className="px-3 py-2 text-left font-medium text-zinc-400">Progress</th>
                       <th className="px-3 py-2 text-left font-medium text-zinc-400">
                         Hardest left
                       </th>
-                      <th className="px-3 py-2 text-left font-medium text-zinc-400">
-                        Remaining
-                      </th>
+                      <th className="px-3 py-2 text-left font-medium text-zinc-400">Remaining</th>
                       {played === 'foryou' ? (
-                        <th className="px-3 py-2 text-left font-medium text-zinc-400">
-                          Match
-                        </th>
+                        <th className="px-3 py-2 text-left font-medium text-zinc-400">Match</th>
                       ) : null}
-                      <th className="px-3 py-2 text-right font-medium text-zinc-400">
-                        Effort
-                      </th>
+                      <th className="px-3 py-2 text-right font-medium text-zinc-400">Effort</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800">
@@ -322,8 +306,8 @@ export function Next100Page({
                 Not yet scored ({data.unscoredGames.length})
               </div>
               <p className="mb-3 text-xs text-zinc-500">
-                These have no difficulty scores yet — they join the ranking once the
-                collector has crawled them.
+                These have no difficulty scores yet — they join the ranking once the collector has
+                crawled them.
               </p>
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-zinc-800 text-sm">
@@ -362,9 +346,7 @@ export function Next100Page({
                           {g.unlockedCount}/{g.totalCount}
                           {g.completionPct !== null ? ` (${g.completionPct}%)` : ''}
                         </td>
-                        <td className="px-3 py-2 text-xs text-zinc-400">
-                          {g.remaining} remaining
-                        </td>
+                        <td className="px-3 py-2 text-xs text-zinc-400">{g.remaining} remaining</td>
                       </tr>
                     ))}
                   </tbody>

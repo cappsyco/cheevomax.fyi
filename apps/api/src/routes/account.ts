@@ -1,5 +1,3 @@
-import type { FastifyInstance } from 'fastify';
-import { eq } from 'drizzle-orm';
 import {
   discoverBlacklist,
   discoverProfileBlacklist,
@@ -11,9 +9,11 @@ import {
   userGameProgress,
   users,
 } from '@cheevomax/shared';
-import { requireUser } from './me';
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../deps';
 import { createRateLimiter, rejectIfLimited } from '../rate-limit';
+import { requireUser } from './me';
 
 const HOUR_MS = 60 * 60 * 1000;
 const exportLimiter = createRateLimiter({ windowMs: HOUR_MS, max: 5 });
@@ -53,10 +53,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: Deps): void {
           })
           .from(userAchievements)
           .where(eq(userAchievements.userId, user.id)),
-        deps.db
-          .select()
-          .from(playtimeSnapshots)
-          .where(eq(playtimeSnapshots.userId, user.id)),
+        deps.db.select().from(playtimeSnapshots).where(eq(playtimeSnapshots.userId, user.id)),
         deps.db.select().from(discoverBlacklist).where(eq(discoverBlacklist.userId, user.id)),
         deps.db
           .select()
@@ -95,10 +92,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: Deps): void {
 
     reply
       .header('Content-Type', 'application/json; charset=utf-8')
-      .header(
-        'Content-Disposition',
-        `attachment; filename="cheevomax-export-${user.steamId}.json"`,
-      )
+      .header('Content-Disposition', `attachment; filename="cheevomax-export-${user.steamId}.json"`)
       .send(JSON.stringify(payload, null, 2));
   });
 
@@ -114,9 +108,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: Deps): void {
       await tx.delete(userAchievements).where(eq(userAchievements.userId, user.id));
       await tx.delete(userGameProgress).where(eq(userGameProgress.userId, user.id));
       await tx.delete(discoverBlacklist).where(eq(discoverBlacklist.userId, user.id));
-      await tx
-        .delete(discoverProfileBlacklist)
-        .where(eq(discoverProfileBlacklist.userId, user.id));
+      await tx.delete(discoverProfileBlacklist).where(eq(discoverProfileBlacklist.userId, user.id));
       await tx.delete(users).where(eq(users.id, user.id));
     });
 

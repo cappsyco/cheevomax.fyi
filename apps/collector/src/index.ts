@@ -1,28 +1,28 @@
 import { pathToFileURL } from 'node:url';
-import { asc, desc, eq, lte } from 'drizzle-orm';
 import {
   CommunityClient,
-  type Db,
-  SteamClient,
-  SteamHttpError,
-  StoreClient,
-  TokenBucket,
-  config,
   closeDb,
+  config,
   crawlQueue,
+  type Db,
   failureBackoffMs,
   games,
   nextCrawlIntervalMs,
   openDb,
   priorityScore,
+  SteamClient,
+  SteamHttpError,
+  StoreClient,
+  TokenBucket,
 } from '@cheevomax/shared';
+import { asc, desc, eq, lte } from 'drizzle-orm';
+import { needsCommunityFill, refreshCommunityData } from './lib/community';
 import { computePctChange, saveSnapshot } from './lib/history';
+import { acquireLock, LockHeldError } from './lib/lock';
 import { refreshOwnerBands } from './lib/owners';
 import { ensureSchema } from './lib/schema';
-import { needsCommunityFill, refreshCommunityData } from './lib/community';
-import { missingHeaderImageAppids, refreshStoreImage } from './lib/store';
 import { rescoreCorpus } from './lib/scoring';
-import { LockHeldError, acquireLock } from './lib/lock';
+import { missingHeaderImageAppids, refreshStoreImage } from './lib/store';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NO_STATS_RECHECK_MS = 90 * DAY_MS;
@@ -93,11 +93,13 @@ export async function runTick(): Promise<TickResult> {
           // An empty list means the game has no global achievement stats, i.e.
           // no Steam achievements (e.g. Dota 2). Record 0 so it is excluded
           // from libraries; a later successful crawl would overwrite this.
-          await db.update(games)
+          await db
+            .update(games)
             .set({ totalAchievements: 0, updatedAt: startedAt })
             .where(eq(games.appid, row.appid));
           const failures = row.consecutiveFailures + 1;
-          await db.update(crawlQueue)
+          await db
+            .update(crawlQueue)
             .set({
               lastAttemptAt: startedAt,
               consecutiveFailures: failures,
@@ -113,12 +115,7 @@ export async function runTick(): Promise<TickResult> {
           await ensureSchema(db, steam, row.appid, startedAt);
         }
         if (await needsCommunityFill(db, row.appid)) {
-          const filled = await refreshCommunityData(
-            db,
-            community,
-            row.appid,
-            startedAt,
-          );
+          const filled = await refreshCommunityData(db, community, row.appid, startedAt);
           if (filled.updated > 0) {
             console.log(
               `[tick] appid=${row.appid} filled ${filled.updated} hidden description(s) from community`,
@@ -131,11 +128,13 @@ export async function runTick(): Promise<TickResult> {
           userCount: row.userCount,
         });
 
-        await db.update(games)
+        await db
+          .update(games)
           .set({ totalAchievements: percentages.length, updatedAt: startedAt })
           .where(eq(games.appid, row.appid));
 
-        await db.update(crawlQueue)
+        await db
+          .update(crawlQueue)
           .set({
             lastCrawledAt: startedAt,
             lastAttemptAt: startedAt,
@@ -157,18 +156,17 @@ export async function runTick(): Promise<TickResult> {
           console.warn('[tick] rate limited by Steam — stopping tick early');
           break;
         }
-        if (
-          error instanceof SteamHttpError &&
-          (error.status === 403 || error.status === 404)
-        ) {
+        if (error instanceof SteamHttpError && (error.status === 403 || error.status === 404)) {
           // Steam returns 403 for apps that have no achievement stats at all.
           // Back off hard rather than retrying on the normal failure schedule.
           // Record 0 so the game is known to lack achievements (NULL would mean
           // "not yet crawled" and would still be shown in the library).
-          await db.update(games)
+          await db
+            .update(games)
             .set({ totalAchievements: 0, updatedAt: startedAt })
             .where(eq(games.appid, row.appid));
-          await db.update(crawlQueue)
+          await db
+            .update(crawlQueue)
             .set({
               lastAttemptAt: startedAt,
               nextCrawlAt: startedAt + NO_STATS_RECHECK_MS,
@@ -180,7 +178,8 @@ export async function runTick(): Promise<TickResult> {
           continue;
         }
         const failures = row.consecutiveFailures + 1;
-        await db.update(crawlQueue)
+        await db
+          .update(crawlQueue)
           .set({
             lastAttemptAt: startedAt,
             consecutiveFailures: failures,
@@ -234,8 +233,7 @@ export async function runTick(): Promise<TickResult> {
 }
 
 const isMain =
-  process.argv[1] !== undefined &&
-  import.meta.url === pathToFileURL(process.argv[1]).href;
+  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isMain) {
   runTick().catch((error) => {

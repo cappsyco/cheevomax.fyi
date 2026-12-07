@@ -18,6 +18,7 @@ export function HeaderImage({
   if (failed) {
     return (
       <div
+        role="img"
         className={`${className ?? ''} ${ASPECT} flex items-center justify-center bg-gradient-to-br from-zinc-800 to-zinc-900 text-sm text-zinc-500`}
         aria-label={alt}
       >

@@ -1,5 +1,3 @@
-import type { FastifyInstance } from 'fastify';
-import { and, eq } from 'drizzle-orm';
 import {
   achievementStats,
   games,
@@ -7,9 +5,11 @@ import {
   tierForScore,
   userAchievements,
 } from '@cheevomax/shared';
-import { requireUser } from './me';
+import { and, eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../deps';
 import { headerUrl, parseFlags } from '../format';
+import { requireUser } from './me';
 
 export function registerGamesRoutes(app: FastifyInstance, deps: Deps): void {
   app.get<{ Params: { appid: string } }>(
@@ -71,7 +71,7 @@ export function registerGamesRoutes(app: FastifyInstance, deps: Deps): void {
         displayName: r.displayName,
         description: r.description,
         hidden: r.hidden === 1,
-        icon: r.unlocked === 1 ? r.icon : r.icongray ?? r.icon,
+        icon: r.unlocked === 1 ? r.icon : (r.icongray ?? r.icon),
         globalPct: r.globalPct,
         tier: r.finalDifficulty == null ? null : tierForScore(r.finalDifficulty),
         finalDifficulty: r.finalDifficulty,
@@ -97,12 +97,7 @@ export function registerGamesRoutes(app: FastifyInstance, deps: Deps): void {
           unlockedAt: userAchievements.unlockedAt,
         })
         .from(userAchievements)
-        .where(
-          and(
-            eq(userAchievements.userId, user.id),
-            eq(userAchievements.appid, appid),
-          ),
-        );
+        .where(and(eq(userAchievements.userId, user.id), eq(userAchievements.appid, appid)));
 
       for (const row of userOnlyRows) {
         if (knownApiNames.has(row.apiName)) continue;

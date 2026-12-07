@@ -53,17 +53,14 @@ async function seed(): Promise<void> {
           .onDuplicateKeyUpdate({ set: { name, updatedAt: now } });
         if (inserted[0].affectedRows === 1) newGames += 1;
 
-        const queuedRow = await tx
-          .insert(crawlQueue)
-          .ignore()
-          .values({
-            appid,
-            source: 'bootstrap',
-            userCount: 0,
-            priorityScore: 0,
-            nextCrawlAt: now,
-            addedAt: now,
-          });
+        const queuedRow = await tx.insert(crawlQueue).ignore().values({
+          appid,
+          source: 'bootstrap',
+          userCount: 0,
+          priorityScore: 0,
+          nextCrawlAt: now,
+          addedAt: now,
+        });
         if (queuedRow[0].affectedRows > 0) queued += 1;
       }
     });

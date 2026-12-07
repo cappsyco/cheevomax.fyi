@@ -1,14 +1,14 @@
 import {
-  mysqlTable,
+  bigint,
+  double,
+  index,
   int,
   mediumtext,
-  text,
-  double,
-  varchar,
-  bigint,
+  mysqlTable,
   primaryKey,
+  text,
   uniqueIndex,
-  index,
+  varchar,
 } from 'drizzle-orm/mysql-core';
 
 // Timestamps are Unix epoch milliseconds. bigint uses number mode because all
@@ -77,7 +77,8 @@ export const steamMoreLike = mysqlTable('steam_more_like', {
   fetchedAt: bigint('fetched_at', { mode: 'number' }).notNull(),
 });
 
-export const crawlQueue = mysqlTable(  'crawl_queue',
+export const crawlQueue = mysqlTable(
+  'crawl_queue',
   {
     appid: int('appid')
       .primaryKey()
@@ -190,9 +191,7 @@ export const userAchievements = mysqlTable(
     unlocked: int('unlocked').notNull().default(0),
     unlockedAt: bigint('unlocked_at', { mode: 'number' }),
   },
-  (t) => [
-    uniqueIndex('uq_user_achievements').on(t.userId, t.appid, t.achievementApiName),
-  ],
+  (t) => [uniqueIndex('uq_user_achievements').on(t.userId, t.appid, t.achievementApiName)],
 );
 
 export const discoverBlacklist = mysqlTable(
@@ -234,7 +233,9 @@ export const discoverRefreshState = mysqlTable('discover_refresh_state', {
 
 export const librarySyncJobs = mysqlTable('library_sync_jobs', {
   jobId: varchar('job_id', { length: 36 }).primaryKey(),
-  userId: int('user_id').notNull().references(() => users.id),
+  userId: int('user_id')
+    .notNull()
+    .references(() => users.id),
   steamId: varchar('steam_id', { length: 17 }).notNull(),
   targetAppids: mediumtext('target_appids').notNull(),
   owned: int('owned').notNull(),

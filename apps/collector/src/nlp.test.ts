@@ -1,5 +1,5 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { classifyAchievement } from '../../../packages/shared/src/scoring/nlp';
 
 test('nlp: neutral when nothing matches', () => {

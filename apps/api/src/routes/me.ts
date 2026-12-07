@@ -1,7 +1,7 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { User } from '@cheevomax/shared';
-import { getSessionUser } from '../repo';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Deps } from '../deps';
+import { getSessionUser } from '../repo';
 
 export async function requireUser(
   deps: Deps,

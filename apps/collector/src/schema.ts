@@ -1,10 +1,4 @@
-import {
-  SteamClient,
-  TokenBucket,
-  achievementPctHistory,
-  config,
-  openDb,
-} from '@cheevomax/shared';
+import { achievementPctHistory, config, openDb, SteamClient, TokenBucket } from '@cheevomax/shared';
 import { ensureSchema } from './lib/schema';
 
 async function main(): Promise<void> {
@@ -14,9 +8,9 @@ async function main(): Promise<void> {
   }
 
   const db = await openDb();
-  const appids = (await db
-    .selectDistinct({ appid: achievementPctHistory.appid })
-    .from(achievementPctHistory)).map((r) => r.appid);
+  const appids = (
+    await db.selectDistinct({ appid: achievementPctHistory.appid }).from(achievementPctHistory)
+  ).map((r) => r.appid);
 
   const bucket = new TokenBucket(config.TICK_BUDGET, config.TICK_BUDGET / 60, 5);
   const steam = new SteamClient({

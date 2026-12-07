@@ -1,24 +1,27 @@
 import { existsSync } from 'node:fs';
 import { STATUS_CODES } from 'node:http';
 import { resolve } from 'node:path';
-import Fastify, { type FastifyError } from 'fastify';
+import { closeDb, config, repoRoot } from '@cheevomax/shared';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
-import { closeDb, config, repoRoot } from '@cheevomax/shared';
+import Fastify, { type FastifyError } from 'fastify';
 import { buildDeps } from './deps';
-import { registerAuthRoutes } from './routes/auth';
-import { registerMeRoutes } from './routes/me';
-import { registerLibraryRoutes } from './routes/library';
-import { registerGamesRoutes } from './routes/games';
-import { registerAllAchievementsRoutes } from './routes/achievements';
-import { registerDiscoverRoutes } from './routes/discover';
-import { registerProfileRoutes } from './routes/profile';
 import { registerAccountRoutes } from './routes/account';
+import { registerAllAchievementsRoutes } from './routes/achievements';
+import { registerAuthRoutes } from './routes/auth';
+import { registerDiscoverRoutes } from './routes/discover';
+import { registerGamesRoutes } from './routes/games';
+import { registerLibraryRoutes } from './routes/library';
+import { registerMeRoutes } from './routes/me';
+import { registerProfileRoutes } from './routes/profile';
 
 function parseTrustProxy(raw: string): boolean | string[] {
   if (raw === 'false') return false;
   if (raw === 'true') return true;
-  return raw.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
 }
 
 async function main(): Promise<void> {

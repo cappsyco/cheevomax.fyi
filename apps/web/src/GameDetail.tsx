@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  fetchGameAchievements,
-  refreshLibraryGame,
   type AchievementDetail,
+  fetchGameAchievements,
   type GameAchievements,
+  refreshLibraryGame,
   type Tier,
 } from './api';
-import { ArrowLeftIcon } from './icons';
 import { HeaderImage } from './HeaderImage';
+import { ArrowLeftIcon } from './icons';
 
 const TIERS: Tier[] = ['Bronze', 'Silver', 'Gold', 'Diamond'];
 
@@ -214,6 +214,7 @@ export function GameDetail({
                 )}
               </p>
               <button
+                type="button"
                 onClick={handleRefresh}
                 disabled={refreshing}
                 className="mt-2 rounded-md border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
@@ -223,10 +224,7 @@ export function GameDetail({
               {refreshNote && <p className="mt-1 text-xs text-slate-500">{refreshNote}</p>}
               <div className="mt-2 flex flex-wrap gap-2 text-xs">
                 {TIERS.map((t) => (
-                  <span
-                    key={t}
-                    className={`rounded border px-2 py-0.5 ${TIER_CLASS[t]}`}
-                  >
+                  <span key={t} className={`rounded border px-2 py-0.5 ${TIER_CLASS[t]}`}>
                     {t} {data.summary[t.toLowerCase() as Lowercase<Tier>]}
                   </span>
                 ))}
@@ -244,6 +242,7 @@ export function GameDetail({
                 <div className="flex overflow-hidden rounded-md border border-zinc-700">
                   {(['All', ...TIERS] as const).map((t) => (
                     <button
+                      type="button"
                       key={t}
                       onClick={() => setTier(t)}
                       className={`px-3 py-1.5 text-sm ${

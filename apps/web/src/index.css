@@ -1,5 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-@import 'tailwindcss';
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+@import "tailwindcss";
 
 /* The app paints bg-zinc-950 on its root container; mirror it on the document
  * so overscroll/rubber-band areas don't flash the browser's white default. */
@@ -12,14 +12,7 @@ html,
 body {
   background-color: var(--color-zinc-950);
   overscroll-behavior-y: none;
-  font-family:
-    'Inter',
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 /* Soft pink selection to match the brand accent. */
@@ -50,19 +43,19 @@ a,
 a *,
 button,
 button *,
-[role='button'],
-[role='link'],
+[role="button"],
+[role="link"],
 summary,
 label,
 select,
-input[type='checkbox'],
-input[type='radio'] {
+input[type="checkbox"],
+input[type="radio"] {
   cursor: pointer;
 }
 
 button:disabled,
 input:disabled,
 select:disabled,
-a[aria-disabled='true'] {
+a[aria-disabled="true"] {
   cursor: not-allowed;
 }

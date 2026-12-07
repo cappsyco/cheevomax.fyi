@@ -1,5 +1,5 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { chunk, mapWithConcurrency, needsRecheck } from './sync';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -45,12 +45,16 @@ test('mapWithConcurrency preserves input order', async () => {
 test('mapWithConcurrency never exceeds the concurrency limit', async () => {
   let active = 0;
   let peak = 0;
-  await mapWithConcurrency(Array.from({ length: 12 }, (_, i) => i), 4, async () => {
-    active += 1;
-    peak = Math.max(peak, active);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    active -= 1;
-  });
+  await mapWithConcurrency(
+    Array.from({ length: 12 }, (_, i) => i),
+    4,
+    async () => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active -= 1;
+    },
+  );
   assert.equal(peak, 4);
 });
 

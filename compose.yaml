@@ -1,0 +1,22 @@
+# Optional local database for development. Start with:
+#
+#   docker compose up -d db
+#
+# Then set MYSQL_DATABASE=cheevomax, MYSQL_USER=cheevomax,
+# MYSQL_PASSWORD=cheevomax in .env (the defaults in .env.example use root).
+services:
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: cheevomax
+      MARIADB_USER: cheevomax
+      MARIADB_PASSWORD: cheevomax
+      MARIADB_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - cheevomax-db:/var/lib/mysql
+
+volumes:
+  cheevomax-db:
