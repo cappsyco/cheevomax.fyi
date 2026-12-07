@@ -1,7 +1,7 @@
 import { achievementPctHistory, closeDb, type Db, games, openDb } from '@cheevomax/shared';
 import { and, desc, eq, sql } from 'drizzle-orm';
 
-// Throwaway Day-2 validation spike (docs/implementation_guidance.md).
+// Throwaway Day-2 validation spike (docs/history/implementation-guidance.md).
 // Tests the two assumptions the project plan rests on:
 //   S1 — does conditional rarity (gate = most-unlocked achievement) reorder
 //        achievements?

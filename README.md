@@ -1,183 +1,231 @@
 # Cheevomax
 
-Steam achievement tracker that scores achievement difficulty beyond raw unlock percentages.
+[![CI](https://github.com/cappsyco/cheevomax.fyi/actions/workflows/ci.yml/badge.svg)](https://github.com/cappsyco/cheevomax.fyi/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Docs
+Cheevomax is a self-hosted Steam achievement tracker. It scores achievement
+difficulty on one global scale, so a 15% unlock in a niche game and a 15%
+unlock in a blockbuster can be compared honestly.
 
-- `docs/project_spec.md` — original specification (scoring/API/schema sections partially superseded; see notes inline)
-- `docs/data_sources_and_signals.md` — signal catalogue, single global scoring metric, schema, build order (authoritative)
-- `docs/decisions.md` — ADR-lite decisions log (stack, hosting, MySQL, runtime, API policy, metric, spike verdict)
-- `docs/implementation_guidance.md` — practical next steps, pitfalls, spike results
+Steam exposes per-game unlock percentages but nothing that says "this
+achievement is hard". Cheevomax collects a corpus of global achievement
+percentages, normalises each achievement against that corpus, and adds a small
+text-based prior for wording that signals difficulty. The result is a 0–100
+difficulty score and a Bronze/Silver/Gold/Diamond tier that mean the same thing
+in every game.
 
-## Stack (summary)
+## Features
 
-TypeScript monorepo (pnpm): Fastify API + React/Vite web + cron-tick collector, MySQL/MariaDB via Drizzle. Node 22 LTS. Deployed to Krystal shared hosting. Official Valve Web API only.
+- **Cross-game difficulty scores** with versioned evidence for every score.
+- **Library dashboard** with completion, playtime, difficulty breakdown, and
+  sortable achievement lists.
+- **Quick wins** — locked achievements that are common within their game and
+  unlikely to be hard.
+- **Next 100** — a personalised, scored backlog of locked achievements.
+- **Discover** — tag- and taste-based recommendations for games you do not own,
+  with per-game and per-source blacklists.
+- **Corpus collector** that snapshots Steam global percentages over time and
+  rescoring on each tick.
+- **Privacy-aware Steam login**: Steam OpenID, database-backed sessions, account
+  export and deletion.
+- **MySQL/MariaDB** storage with checked-in migrations.
 
-## Development (devcontainer)
+## Architecture
 
-Everything runs inside the devcontainer. Configure the MySQL connection in `.env` before starting the API or collector.
+| Path | Purpose |
+| --- | --- |
+| `apps/web` | React 19 + Vite + Tailwind SPA |
+| `apps/api` | Fastify API, Steam OpenID, library sync, serves the built SPA |
+| `apps/collector` | Cron-style worker that crawls Steam and rescores the corpus |
+| `packages/shared` | Drizzle schema, Steam clients, scoring, recommendations, config |
 
-Open the project in VS Code / Cursor and "Reopen in Container", or from a terminal:
+The web app talks only to the API. The API reads and writes MySQL and calls
+Steam. The collector is a separate process that shares the database and the
+shared Steam clients. See [docs/architecture.md](docs/architecture.md) for the
+request flow, collector tick, and data model.
+
+## Prerequisites
+
+- Node.js >= 22.14
+- pnpm 9.15.9 (`corepack enable && corepack prepare pnpm@9.15.9 --activate`)
+- MySQL 8 or MariaDB 10.6+, locally or remote
+- A [Steam Web API key](https://steamcommunity.com/dev/apikey)
+
+`docker compose up -d db` starts a throwaway MariaDB using
+[`compose.yaml`](compose.yaml). The credentials match `.env.example`.
+
+## Quick start
+
+```bash
+git clone https://github.com/cappsyco/cheevomax.fyi.git
+cd cheevomax.fyi
+pnpm install
+cp .env.example .env
+```
+
+Edit `.env`:
+
+- set `STEAM_API_KEY`,
+- set `SESSION_SECRET` to a random value of at least 16 characters
+  (`openssl rand -hex 32`),
+- adjust `MYSQL_*` if you are not using the compose database.
+
+Start the API and web app in separate terminals:
+
+```bash
+pnpm dev:api    # http://localhost:3000
+pnpm dev:web    # http://localhost:5173 — open this one
+```
+
+Vite proxies `/api`, `/auth`, and `/health` to the API. The API applies pending
+migrations on startup and serves `apps/web/dist` if it exists.
+
+### Devcontainer
+
+Open the repository in VS Code or Cursor and choose **Reopen in Container**, or
+run:
 
 ```bash
 npx @devcontainers/cli up --workspace-folder .
 npx @devcontainers/cli exec --workspace-folder . -- bash -lc "pnpm typecheck"
 ```
 
-Inside the container:
+The container includes Node 22 and pnpm. It does not start a database; use
+`docker compose up -d db` from inside the workspace or point `MYSQL_*` at an
+existing server.
+
+### First collector run
+
+The web app can log in and import a library without the collector, but global
+percentages and scores stay empty until the collector has crawled some games.
 
 ```bash
-pnpm install          # run automatically on first create
-cp .env.example .env  # then set STEAM_API_KEY + SESSION_SECRET (see below)
-pnpm typecheck        # typecheck all packages
-pnpm db:generate      # regenerate MySQL migrations after schema changes
-
-pnpm seed             # bootstrap the crawl queue from SteamSpy
-pnpm tick             # run one collector pass (crawl due games)
-pnpm stats            # summarise collected data
+pnpm seed       # bootstrap the crawl queue from SteamSpy
+pnpm tick       # run one bounded collector pass
+pnpm stats      # summarise what has been collected
 ```
 
-## Web app (Week 1)
+`pnpm tick` is safe to repeat and safe to run from cron: a lock file prevents
+overlapping runs, and each tick is bounded by `TICK_BUDGET` Steam API calls.
 
-Two processes: the API and the Vite dev server. The dev server proxies `/api`,
-`/auth` and `/health` to the API, so open the web app on **:5173**.
-The achievement list has its own `/achievements` URL and supports browser
-back/forward navigation like game detail views.
+## Environment
+
+Every setting and its default is documented in [`.env.example`](.env.example).
+The ones you normally need are:
+
+| Variable | Purpose |
+| --- | --- |
+| `STEAM_API_KEY` | Steam Web API key. Required for profile, library, and achievement calls. |
+| `SESSION_SECRET` | Signs session cookies. Required by the API; >= 16 characters. |
+| `MYSQL_HOST` / `MYSQL_PORT` | Database address. Default `127.0.0.1:3306`. |
+| `MYSQL_DATABASE` / `MYSQL_USER` / `MYSQL_PASSWORD` | Database credentials. |
+| `WEB_ORIGIN` | Where the web app runs. Used for post-login redirects and cookie `Secure`. |
+| `PUBLIC_API_URL` | Public API origin. Used to build the Steam OpenID return URL. |
+| `PORT` | API port. Default `3000`. |
+| `TICK_BUDGET` | Maximum Steam calls per collector tick. Default `100`. |
+| `COLLECTOR_LOCK_PATH` | Lock file for overlapping ticks. Default `./data/collector.lock`. |
+
+`WEB_ORIGIN` and `PUBLIC_API_URL` must be the origins users actually visit.
+Steam redirects the browser to `${PUBLIC_API_URL}/auth/steam/return`, so a
+mismatch breaks login.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev:api` | API with watch mode |
+| `pnpm dev:web` | Vite dev server |
+| `pnpm dev:collector` | Collector tick in watch mode |
+| `pnpm build` | Typecheck and build the web app into `apps/web/dist` |
+| `pnpm typecheck` | Typecheck every workspace package |
+| `pnpm lint` | Biome lint + format check |
+| `pnpm lint:fix` | Apply Biome fixes |
+| `pnpm test` | Collector and API unit tests |
+| `pnpm check` | `typecheck` + `lint` + `test` |
+| `pnpm db:generate` | Generate a Drizzle migration after a schema change |
+
+Collector maintenance commands:
+
+| Command | What it does |
+| --- | --- |
+| `pnpm seed` | Seed `crawl_queue` from SteamSpy |
+| `pnpm tick` | Run one crawl/scoring pass |
+| `pnpm stats` | Print corpus and queue statistics |
+| `pnpm rescore` | Recompute scores for the whole corpus |
+| `pnpm schema` | Fetch missing achievement schemas |
+| `pnpm community` | Backfill hidden-achievement descriptions |
+| `pnpm store` | Resolve missing store metadata and header art |
+| `pnpm owners` | Refresh SteamSpy owner bands |
+| `pnpm backfill` | Backfill percentage history |
+| `pnpm crawl-all` | Queue every known game for crawling |
+| `pnpm prune-games` | Detect and remove games with no achievements |
+
+## Testing
 
 ```bash
-# terminal 1
-pnpm dev:api     # Fastify on :3000
-
-# terminal 2
-pnpm dev:web     # Vite on :5173 — open http://localhost:5173
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
 ```
 
-Requires in `.env`:
-- `STEAM_API_KEY` — https://steamcommunity.com/dev/apikey (profile, owned games, achievements)
-- `SESSION_SECRET` — any random string >=16 chars (e.g. `openssl rand -hex 32`)
+`pnpm test` runs the collector and API suites with Node's test runner through
+`tsx`. Tests are colocated with the code as `*.test.ts`. The web app has no test
+suite yet; its typecheck and production build run as part of `pnpm build`.
 
-Notes:
-- Steam OpenID returns the browser to `PUBLIC_API_URL/auth/steam/return`; for
-  local dev this is `http://localhost:3000`. Steam accepts `localhost` for dev;
-  in production set `PUBLIC_API_URL` to the real `https://` URL.
-- Login → "Sync library" imports owned games (playtime) and fetches
-  per-achievement completion for every owned game not known to lack achievements.
-  It processes games in `LIBRARY_SYNC_BATCH_SIZE` batches (default `8`) and
-  shows progress while running; an unfinished job and its progress survive page
-  refreshes and can be resumed. Games the collector has confirmed have no
-  achievements are excluded. Library sync also pulls Steam's game achievement
-  schema for names, descriptions, and icons, plus the Store API's current
-  header-image URL (including hashed asset paths used by newer games). The
-  collector separately supplies global percentages and corpus difficulty
-  scores.
-  Run `pnpm prune-games` to classify existing no-achievement games and drop their
-  stored library rows.
-  By default a sync is a delta: it only re-checks games whose playtime changed,
-  are new to the library, or were last checked more than 7 days ago. Pass
-  `?mode=full` to `POST /api/library/sync` to re-check every owned game. A single
-  game can be refreshed with `POST /api/library/games/:appid/refresh` (the
-  "Refresh unlocks" button on the game page).
+There is no test database. Database-touching code is covered through pure
+helpers and in-memory Fastify `inject()` tests.
+
+## Database and migrations
+
+The schema lives in `packages/shared/src/db/schema.ts`. Migrations are in
+`packages/shared/drizzle-mysql/` and are generated, not hand-written:
+
+```bash
+pnpm db:generate
+```
+
+Commit the generated SQL and the accompanying `meta/` files together. Do not
+edit a migration that has already been applied; add a new one. `openDb()` applies
+pending migrations at startup, so both the API and collector need a database
+user that can create and alter tables.
+
+## Scoring
+
+The score pipeline is documented in [docs/scoring.md](docs/scoring.md):
+
+1. conditional rarity within a game,
+2. participation re-anchoring against the corpus,
+3. a percentile anchor across all collected achievements,
+4. a bounded NLP nudge from achievement wording,
+5. fixed tier bands.
+
+The design rationale and signal catalogue are in
+[docs/data_sources_and_signals.md](docs/data_sources_and_signals.md) and
+[docs/decisions.md](docs/decisions.md).
+
 ## Deployment
 
-`.forgejo/workflows/deploy.yml` builds the web app and uploads the web build and
-API source over SFTP on pushes to `main` (or manual runs on `main`). The
-Fastify API serves the built frontend, so configure the cPanel Node app to own
-the domain root. Configure these Forgejo repository secrets:
+Build the web app, run `server.mjs` with production environment variables, and
+schedule `collector.mjs tick` from cron. A generic guide and a cPanel example
+live in [docs/deployment.md](docs/deployment.md).
 
-- `SFTP_HOST` — SSH/SFTP server hostname
-- `SFTP_PORT` — SSH/SFTP port (optional; defaults to `22`)
-- `SFTP_USERNAME` — SFTP account name
-- `SFTP_PRIVATE_KEY` — private key for that account, including its header/footer lines
-- `SFTP_KNOWN_HOSTS` — pinned SSH host-key line(s) for the server
-- `SFTP_APP_REMOTE_PATH` — application root relative to the SFTP account's starting directory
+## Data and attribution
 
-The application-root directory must already exist and be writable by the
-SFTP account. Paths are relative to the account's starting directory, not
-absolute server paths. The workflow restarts the cPanel Passenger app by
-updating `tmp/restart.txt`.
+Cheevomax uses the Steam Web API, Steam store and community pages, and SteamSpy
+owner estimates. It is not affiliated with or endorsed by Valve, Steam, or
+SteamSpy. Steam and the Steam logo are trademarks of Valve Corporation. Games,
+achievement names, icons, and store art belong to their respective owners.
 
-### One-time cPanel setup
+The repository contains code only. Collected Steam data, databases, and `.env`
+files are not part of the project and must not be committed.
 
-1. In cPanel **Setup Node.js App**, select Node.js 22, set the application URL
-   to the `cheevomax.fyi` domain at the root URI (`/`), set the application root
-   to the server directory deployed by `SFTP_APP_REMOTE_PATH`, and set the
-   startup file to `server.mjs`. Keep the application root outside the public
-   document root if possible.
-2. In **MySQL Database Wizard**, create a database and a dedicated database
-   user, then grant that user all privileges on the database. Note the full
-   database name, username, and the database host shown by cPanel; account
-   prefixes are often included in the database and username.
-3. Add these environment variables in the Node.js App settings:
-   - `MYSQL_HOST` — the database host shown in cPanel (often `localhost`)
-   - `MYSQL_PORT=3306`
-   - `MYSQL_DATABASE` — the full cPanel database name
-   - `MYSQL_USER` — the full cPanel database username
-   - `MYSQL_PASSWORD` — the password for that MySQL user
-   - `COLLECTOR_LOCK_PATH` — an absolute writable path, e.g.
-     `/home/CPANEL_USER/cheevomax-data/collector.lock`
-   - `NODE_ENV=production`
-   - `SESSION_SECRET` — generate a private random value of at least 16 characters
-   - `STEAM_API_KEY` — your Valve Web API key
-   - `WEB_ORIGIN=https://cheevomax.fyi`
-   - `PUBLIC_API_URL=https://cheevomax.fyi`
-   Do not set `PORT` manually; Passenger supplies it.
-   Enter the database password directly in cPanel; do not put it in the
-   repository or send it in chat.
-   In production, HTTP requests are redirected to HTTPS using
-   `PUBLIC_API_URL`; local development is not redirected.
-4. Save the app, then use cPanel Terminal. Activate the Node environment using
-   the command shown on the Node.js App page, `cd` to the application root, and
-   run:
+## Contributing
 
-   ```sh
-   npx --yes pnpm@9.15.9 install --prod --frozen-lockfile
-   ```
+See [CONTRIBUTING.md](CONTRIBUTING.md). For security issues, follow
+[SECURITY.md](SECURITY.md) instead of opening a public issue. This project
+follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
-   `npx` runs the pinned pnpm version without Corepack, which may not be
-   available in cPanel's Node environment. This database driver does not need
-   native compilation, and application startup applies the bundled MySQL
-   migrations (so the database user must have schema-creation privileges).
-5. Restart the Node.js application in cPanel. Confirm
-   `https://cheevomax.fyi/health` returns `{"ok":true}` and the homepage shows
-   the Cheevomax login screen when logged out.
+## License
 
-After the first setup, workflow deployments upload code/build files and trigger
-Passenger to restart. If a future change modifies package manifests or
-`pnpm-lock.yaml`, run `npx --yes pnpm@9.15.9 install --prod --frozen-lockfile`
-again in the application root before or after that deployment. There is no
-automatic import from the former local SQLite database; any SQLite data remains
-untouched and the MySQL database starts with a fresh schema.
-
-## Collector
-
-`apps/collector` snapshots global achievement percentages, fetches achievement
-names/descriptions/icons, and computes scores. It must run separately from the
-web API; library sync only imports the user's games and unlock state. The
-deployment workflow uploads the collector source so it can run as a cPanel
-cron job.
-
-In cPanel **Cron Jobs**, schedule a tick every 10 minutes. The repository root
-ships `collector.mjs`, which boots the collector the same way `server.mjs`
-boots the API, so cron only needs the application's Node binary — no pnpm or
-npx on the host:
-
-```sh
-cd /home/CPANEL_USER/nodejs/cheevomax && ~/nodevenv/nodejs/CPANEL_APP/22/bin/node collector.mjs tick >> collector.log 2>&1
-```
-
-Use the Node environment activation command shown on the **Setup Node.js App**
-page if the binary path differs. Ensure the cron process receives the same
-`MYSQL_*`, `STEAM_API_KEY`, `TICK_BUDGET`, and `COLLECTOR_LOCK_PATH` values as
-the API; cPanel's Node app environment variables are not necessarily inherited
-by cron. A private `.env` in the application root is also read by the app and
-collector (keep it out of version control and restrict its permissions).
-Maintenance commands use the same entry point, e.g.
-`node collector.mjs rescore`. The lock file makes overlapping ticks safe, so a
-long run simply skips the next cron invocation.
-
-The tick crawls due games within `TICK_BUDGET`, fetching schema on the first
-successful crawl and rescoring the corpus. The API's `user_achievements` table
-holds personal unlock state; `achievement_stats` holds names, descriptions,
-global percentages, and scores. A game appears fully populated only after the
-collector has crawled it successfully. See `docs/data_sources_and_signals.md`
-Section 6 for the collector design.
+[MIT](LICENSE)

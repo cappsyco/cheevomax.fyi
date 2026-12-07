@@ -2,8 +2,8 @@
 #
 #   docker compose up -d db
 #
-# Then set MYSQL_DATABASE=cheevomax, MYSQL_USER=cheevomax,
-# MYSQL_PASSWORD=cheevomax in .env (the defaults in .env.example use root).
+# Then set MYSQL_DATABASE=cheevomax, MYSQL_USER=cheevomax, and
+# MYSQL_PASSWORD=cheevomax in .env (the values in .env.example match).
 services:
   db:
     image: mariadb:11
