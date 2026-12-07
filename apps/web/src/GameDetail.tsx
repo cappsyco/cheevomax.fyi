@@ -6,42 +6,10 @@ import {
   refreshLibraryGame,
   type Tier,
 } from './api';
+import { fmt, pct } from './format';
 import { HeaderImage } from './HeaderImage';
 import { ArrowLeftIcon } from './icons';
-
-const TIERS: Tier[] = ['Bronze', 'Silver', 'Gold', 'Diamond'];
-
-const TIER_CLASS: Record<Tier, string> = {
-  Bronze: 'bg-amber-800/40 text-amber-300 border-amber-700/60',
-  Silver: 'bg-zinc-500/20 text-zinc-200 border-zinc-400/50',
-  Gold: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/50',
-  Diamond: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',
-};
-
-function TierBadge({ tier }: { tier: Tier | null }) {
-  if (!tier) {
-    return (
-      <span className="rounded border border-zinc-700 px-2 py-0.5 text-xs text-zinc-500">
-        unscored
-      </span>
-    );
-  }
-  return (
-    <span className={`rounded border px-2 py-0.5 text-xs font-medium ${TIER_CLASS[tier]}`}>
-      {tier}
-    </span>
-  );
-}
-
-function pct(value: number | null): string {
-  if (value == null) return '—';
-  return `${value.toFixed(1)}%`;
-}
-
-function fmt(n: number | null): string {
-  if (n == null || Number.isNaN(n)) return '—';
-  return n.toFixed(1);
-}
+import { TIER_CLASS, TIERS, TierBadge } from './tiers';
 
 function AchievementRow({ a }: { a: AchievementDetail }) {
   const name = a.displayName ?? a.apiName;

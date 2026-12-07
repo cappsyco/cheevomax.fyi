@@ -6,24 +6,10 @@ import {
   type ProfileSummary,
   type Tier,
 } from './api';
+import { formatHours, formatPlaytime } from './format';
 import { HeaderImage } from './HeaderImage';
 import { SearchInput } from './SearchInput';
-
-const TIERS: readonly Tier[] = ['Bronze', 'Silver', 'Gold', 'Diamond'];
-
-const TIER_CLASS: Record<Tier, string> = {
-  Bronze: 'bg-amber-800/40 text-amber-300 border-amber-700/60',
-  Silver: 'bg-zinc-500/20 text-zinc-200 border-zinc-400/50',
-  Gold: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/50',
-  Diamond: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',
-};
-
-const TIER_BAR: Record<Tier, string> = {
-  Bronze: 'bg-amber-600',
-  Silver: 'bg-zinc-400',
-  Gold: 'bg-yellow-400',
-  Diamond: 'bg-cyan-400',
-};
+import { TIER_BAR, TIER_CLASS, TIERS } from './tiers';
 
 type GameFilter = 'all' | 'completed' | 'in-progress' | 'unstarted';
 
@@ -33,16 +19,6 @@ const FILTERS: Array<{ key: GameFilter; label: string }> = [
   { key: 'in-progress', label: 'In progress' },
   { key: 'unstarted', label: 'Not started' },
 ];
-
-function formatPlaytime(minutes: number): string {
-  if (minutes <= 0) return 'never played';
-  const hours = minutes / 60;
-  return hours >= 10 ? `${Math.round(hours)} h` : `${hours.toFixed(1)} h`;
-}
-
-function formatHours(minutes: number): string {
-  return Math.round(minutes / 60).toLocaleString();
-}
 
 function matchesGameFilter(game: LibraryGame, filter: GameFilter): boolean {
   const unlocked = game.unlockedCount;

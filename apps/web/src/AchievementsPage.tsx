@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { type AllAchievement, fetchAllAchievements } from './api';
+import { fmt, pct } from './format';
 import { ArrowLeftIcon } from './icons';
 import { SearchInput } from './SearchInput';
-
-const TIERS = ['Bronze', 'Silver', 'Gold', 'Diamond'] as const;
+import { TIERS, TierBadge } from './tiers';
 
 type SortKey = 'difficulty' | 'rarity';
 type SortDir = 'desc' | 'asc';
@@ -37,36 +37,6 @@ function compareAchievements(
   const bo = sortValue(b, other);
   if (ao != null && bo != null && ao !== bo) return bo - ao;
   return (a.displayName ?? a.apiName).localeCompare(b.displayName ?? b.apiName);
-}
-
-const TIER_CLASS: Record<(typeof TIERS)[number], string> = {
-  Bronze: 'bg-amber-800/40 text-amber-300 border-amber-700/60',
-  Silver: 'bg-zinc-500/20 text-zinc-200 border-zinc-400/50',
-  Gold: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/50',
-  Diamond: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',
-};
-
-function fmt(n: number | null): string {
-  if (n == null || Number.isNaN(n)) return '—';
-  return n.toFixed(1);
-}
-
-function pct(value: number | null): string {
-  if (value == null) return '—';
-  return `${value.toFixed(1)}%`;
-}
-
-function TierBadge({ tier }: { tier: string | null }) {
-  if (!tier) {
-    return (
-      <span className="rounded border border-zinc-700 px-2 py-0.5 text-xs text-zinc-500">
-        unscored
-      </span>
-    );
-  }
-  const key = tier as (typeof TIERS)[number];
-  const cls = TIER_CLASS[key] ?? 'border-zinc-700 text-zinc-500';
-  return <span className={`rounded border px-2 py-0.5 text-xs font-medium ${cls}`}>{tier}</span>;
 }
 
 export function AchievementsPage({ onBack, backLabel }: { onBack: () => void; backLabel: string }) {

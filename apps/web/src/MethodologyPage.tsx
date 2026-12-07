@@ -1,29 +1,27 @@
 import type { ReactNode } from 'react';
+import type { Tier } from './api';
 import { ArrowLeftIcon } from './icons';
+import { TIER_CLASS } from './tiers';
 
-const TIERS: Array<{ label: string; range: string; cls: string; blurb: string }> = [
+const TIERS: Array<{ label: Tier; range: string; blurb: string }> = [
   {
     label: 'Bronze',
     range: '0–39',
-    cls: 'border-amber-700/60 bg-amber-800/40 text-amber-300',
     blurb: 'Common achievements the vast majority of players unlock.',
   },
   {
     label: 'Silver',
     range: '40–69',
-    cls: 'border-zinc-400/50 bg-zinc-500/20 text-zinc-200',
     blurb: 'A moderate step up — some effort or a second playthrough.',
   },
   {
     label: 'Gold',
     range: '70–89',
-    cls: 'border-yellow-500/50 bg-yellow-500/20 text-yellow-300',
     blurb: 'Demanding: mastery, long grinds, or precise challenges.',
   },
   {
     label: 'Diamond',
     range: '90–100',
-    cls: 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200',
     blurb: 'The rarest of the rare across the whole catalogue.',
   },
 ];
@@ -75,7 +73,7 @@ export function MethodologyPage({ onBack, backLabel }: { onBack: () => void; bac
             {TIERS.map((tier) => (
               <li key={tier.label} className="flex items-start gap-3">
                 <span
-                  className={`mt-0.5 shrink-0 rounded border px-2 py-0.5 text-xs font-medium ${tier.cls}`}
+                  className={`mt-0.5 shrink-0 rounded border px-2 py-0.5 text-xs font-medium ${TIER_CLASS[tier.label]}`}
                 >
                   {tier.label}
                 </span>

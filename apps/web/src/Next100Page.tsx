@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { fetchNext100, type Next100Filter, type Next100Response } from './api';
+import { formatPlaytime } from './format';
 import { ArrowLeftIcon } from './icons';
+import { TIER_CLASS, TIERS } from './tiers';
 
 const FILTERS: Array<{ value: Next100Filter; label: string }> = [
   { value: 'all', label: 'All games' },
@@ -8,21 +10,6 @@ const FILTERS: Array<{ value: Next100Filter; label: string }> = [
   { value: 'played', label: 'Played' },
   { value: 'foryou', label: 'For you' },
 ];
-
-const TIERS = ['Bronze', 'Silver', 'Gold', 'Diamond'] as const;
-
-const TIER_CLASS: Record<(typeof TIERS)[number], string> = {
-  Bronze: 'bg-amber-800/40 text-amber-300 border-amber-700/60',
-  Silver: 'bg-zinc-500/20 text-zinc-200 border-zinc-400/50',
-  Gold: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/50',
-  Diamond: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',
-};
-
-function formatPlaytime(minutes: number): string {
-  if (minutes <= 0) return 'never played';
-  const hours = minutes / 60;
-  return hours >= 10 ? `${Math.round(hours)} h` : `${hours.toFixed(1)} h`;
-}
 
 // totalDifficulty is the sum of the remaining achievements' scores (0-100
 // each), so it grows with how much is left and is heavily skewed. Bands are
