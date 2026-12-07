@@ -1,8 +1,8 @@
 import type { SyncResult } from './api';
 
 export function SyncProgress({ progress }: { progress: SyncResult }) {
-  const percent =
-    progress.total === 0 ? 100 : Math.floor((progress.processed / progress.total) * 100);
+  const ratio = progress.total === 0 ? 100 : (progress.processed / progress.total) * 100;
+  const percent = Math.floor(ratio);
 
   return (
     <div className="mb-5 rounded-md border border-zinc-800 bg-zinc-900 px-4 py-3">
@@ -24,7 +24,7 @@ export function SyncProgress({ progress }: { progress: SyncResult }) {
         aria-valuemax={progress.total}
         aria-valuenow={progress.processed}
       >
-        <div className="h-full bg-pink-400 transition-[width]" style={{ width: `${percent}%` }} />
+        <div className="h-full bg-pink-400 transition-[width]" style={{ width: `${ratio}%` }} />
       </div>
       {progress.complete && (progress.failed > 0 || progress.unavailable > 0) && (
         <p className="mt-2 text-xs text-zinc-400">
